@@ -1,5 +1,6 @@
 {
 	"block.claudecraft.laptop": "Laptop",
 	"key.category.claudecraft.main": "ClaudeCraft",
-	"key.claudecraft.open_laptop": "Open Claude laptop"
+	"key.claudecraft.open_laptop": "Open Claude laptop",
+	"key.claudecraft.scroll_offhand": "Scroll offhand screen (hold, then use the mouse wheel)"
 }

@@ -51,3 +51,15 @@ java {
 }
 
 
+
+// Client game tests: `gradlew runClientGameTest` starts a separate test copy of Minecraft
+// (its own folder under build/run) and drives it with real mouse and keyboard input.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "claudecraft-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}

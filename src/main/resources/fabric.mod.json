@@ -4,18 +4,30 @@
 	"version": "${version}",
 	"name": "ClaudeCraft",
 	"description": "Talk to Claude Code from inside Minecraft, with a laptop, a status HUD and notifications.",
-	"authors": ["ClaudeCraft"],
+	"authors": [
+		"ClaudeCraft"
+	],
 	"license": "MIT",
 	"icon": "assets/claudecraft/icon.png",
 	"environment": "*",
 	"entrypoints": {
-		"main": ["dev.claudecraft.ClaudeCraft"],
-		"client": ["dev.claudecraft.client.ClaudeCraftClient"]
+		"main": [
+			"dev.claudecraft.ClaudeCraft"
+		],
+		"client": [
+			"dev.claudecraft.client.ClaudeCraftClient"
+		]
 	},
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*"
-	}
+	},
+	"mixins": [
+		{
+			"config": "claudecraft.client.mixins.json",
+			"environment": "client"
+		}
+	]
 }

@@ -51,10 +51,9 @@ public final class ClaudeSession {
 					+ "on a small in-game laptop screen while they play, so keep replies short and use plain text with "
 					+ "very little markdown. When you need the user to decide something, ask one clear question.";
 
-	private static final ClaudeSession INSTANCE = new ClaudeSession();
-
+	/** The conversation in the laptop's selected tab. */
 	public static ClaudeSession get() {
-		return INSTANCE;
+		return ClaudeTabs.active();
 	}
 
 	private final List<Entry> transcript = new CopyOnWriteArrayList<>();
@@ -66,15 +65,38 @@ public final class ClaudeSession {
 	private volatile String question = "";
 	private volatile String lastReply = "";
 	private volatile int revision;
-	private volatile Setup setup = Setup.UNKNOWN;
-	private volatile boolean checkingSetup;
+	/** Claude Code session to resume (--resume), so the tab survives game restarts. Empty until Claude starts. */
+	private volatile String sessionId;
+	/** Tab label: the start of your first message. */
+	private volatile String title;
+
+	// Install / sign-in state is about this computer, so it's shared by every tab.
+	private static volatile Setup setup = Setup.UNKNOWN;
+	private static volatile boolean checkingSetup;
 
 	private Process process;
 	private BufferedWriter stdin;
 	private boolean turnBlocked;
 	private boolean interrupted;
 
-	private ClaudeSession() {
+	ClaudeSession(String sessionId, String title) {
+		this.sessionId = sessionId == null ? "" : sessionId;
+		this.title = title == null || title.isBlank() ? DEFAULT_TITLE : title;
+	}
+
+	static final String DEFAULT_TITLE = "New chat";
+
+	public String sessionId() {
+		return sessionId;
+	}
+
+	public String title() {
+		return title;
+	}
+
+	/** Adds a grey info line to this tab's conversation. */
+	void info(String text) {
+		add(Kind.INFO, text);
 	}
 
 	// ----------------------------------------------------------------------------------------
@@ -103,11 +125,11 @@ public final class ClaudeSession {
 		return revision;
 	}
 
-	public Setup setup() {
+	public static Setup setup() {
 		return setup;
 	}
 
-	public boolean isCheckingSetup() {
+	public static boolean isCheckingSetup() {
 		return checkingSetup;
 	}
 
@@ -134,6 +156,14 @@ public final class ClaudeSession {
 			return;
 		}
 		add(Kind.USER, message);
+		if (DEFAULT_TITLE.equals(title)) {
+			title = Notifier.oneLine(message, 40);
+			ClaudeTabs.save();
+		}
+		if (reloadWhenIdle && status != Status.WORKING && status != Status.NEEDS_YOU) {
+			reloadWhenIdle = false;
+			stopProcess();
+		}
 		try {
 			ensureStarted();
 			JsonObject inner = new JsonObject();
@@ -156,12 +186,11 @@ public final class ClaudeSession {
 	 * Checks in the background whether Claude Code is installed and signed in, using
 	 * {@code claude auth status}. {@code then} runs on the game thread with the result.
 	 */
-	public void checkSetup(java.util.function.Consumer<Setup> then) {
+	public static void checkSetup(java.util.function.Consumer<Setup> then) {
 		if (checkingSetup) {
 			return;
 		}
 		checkingSetup = true;
-		revision++;
 		Thread t = new Thread(() -> {
 			Setup result = runAuthStatus();
 			checkingSetup = false;
@@ -207,7 +236,7 @@ public final class ClaudeSession {
 	 * Opens a terminal window running {@code claude auth login}, which signs you in through your browser.
 	 * Returns false if no terminal could be opened.
 	 */
-	public boolean openSignInTerminal() {
+	public static boolean openSignInTerminal() {
 		String exe = resolveClaudeExecutable(ClaudeConfig.get());
 		String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
 		List<List<String>> attempts = new ArrayList<>();
@@ -243,11 +272,8 @@ public final class ClaudeSession {
 		return false;
 	}
 
-	private void setSetup(Setup s) {
-		if (setup != s) {
-			setup = s;
-			revision++;
-		}
+	private static void setSetup(Setup s) {
+		setup = s;
 	}
 
 	public void answerPermission(boolean allow) {
@@ -284,32 +310,20 @@ public final class ClaudeSession {
 		}
 	}
 
-	/** Ends the conversation and starts fresh next time you send a message. */
-	public void newConversation() {
-		stopProcess();
-		transcript.clear();
-		pendingPermission = null;
-		question = "";
-		lastReply = "";
-		ClaudeConfig cfg = ClaudeConfig.get();
-		cfg.lastSessionId = "";
-		cfg.save();
-		add(Kind.INFO, "New conversation. Claude works in " + cfg.resolvedWorkingDirectory());
-		setStatus(Status.IDLE);
-	}
-
 	/**
 	 * Applies changed settings (like extra folders) by restarting Claude Code on the next message,
 	 * resuming the same conversation.
 	 */
 	public void reloadSettingsKeepingConversation() {
 		if (status == Status.WORKING || status == Status.NEEDS_YOU) {
-			interrupt();
+			reloadWhenIdle = true; // Don't cut off a running turn; restart before the next message instead.
+			return;
 		}
 		stopProcess();
 		pendingPermission = null;
-		setStatus(Status.IDLE);
 	}
+
+	private volatile boolean reloadWhenIdle;
 
 	/** Called when you look at the reply, so the green "done" light goes back to idle. */
 	public void acknowledge() {
@@ -318,8 +332,10 @@ public final class ClaudeSession {
 		}
 	}
 
+	/** Stops Claude Code for this tab. Used when the tab is closed or the game quits. */
 	public void shutdown() {
 		stopProcess();
+		pendingPermission = null;
 	}
 
 	// ----------------------------------------------------------------------------------------
@@ -352,9 +368,9 @@ public final class ClaudeSession {
 				cmd.add("--model");
 				cmd.add(cfg.model);
 			}
-			if (cfg.lastSessionId != null && !cfg.lastSessionId.isBlank()) {
+			if (!sessionId.isBlank()) {
 				cmd.add("--resume");
-				cmd.add(cfg.lastSessionId);
+				cmd.add(sessionId);
 			}
 
 			ProcessBuilder pb = new ProcessBuilder(cmd).directory(workDir.toFile());
@@ -498,11 +514,10 @@ public final class ClaudeSession {
 			synchronized (stderrTail) {
 				err = String.join("\n", stderrTail);
 			}
-			ClaudeConfig cfg = ClaudeConfig.get();
-			if (!cfg.lastSessionId.isBlank() && err.toLowerCase().contains("session")) {
+			if (!sessionId.isBlank() && err.toLowerCase().contains("session")) {
 				// The saved session could not be resumed; start a fresh one next time.
-				cfg.lastSessionId = "";
-				cfg.save();
+				sessionId = "";
+				ClaudeTabs.save();
 			}
 			fail("Claude Code exited unexpectedly." + (err.isBlank() ? "" : "\n" + err));
 		}
@@ -669,10 +684,9 @@ public final class ClaudeSession {
 		if (id.isBlank()) {
 			return;
 		}
-		ClaudeConfig cfg = ClaudeConfig.get();
-		if (!id.equals(cfg.lastSessionId)) {
-			cfg.lastSessionId = id;
-			cfg.save();
+		if (!id.equals(sessionId)) {
+			sessionId = id;
+			ClaudeTabs.save();
 		}
 	}
 
@@ -695,8 +709,8 @@ public final class ClaudeSession {
 		revision++;
 	}
 
-	private static void notifyPlayer(Status status, String title, String body) {
-		Minecraft.getInstance().execute(() -> Notifier.notify(status, title, body));
+	private void notifyPlayer(Status status, String title, String body) {
+		Minecraft.getInstance().execute(() -> Notifier.notify(this, status, title, body));
 	}
 
 	static String describeTool(String name, JsonObject input) {

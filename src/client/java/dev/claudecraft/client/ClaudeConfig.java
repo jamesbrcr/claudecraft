@@ -33,10 +33,29 @@ public final class ClaudeConfig {
 	public boolean toasts = true;
 	/** Sound when Claude finishes, needs you or hits a problem. Turn off with /claudecraft sounds off. */
 	public boolean sounds = true;
+	/** How see-through the offhand mini screen's background is, 0 (invisible) to 100 (solid). Text always stays solid. */
+	public int offhandOpacity = 90;
 	/** Let K and /claude open Claude anywhere, even without a laptop. Off by default: you need a laptop in your inventory or offhand, or a placed one. */
 	public boolean accessAnywhere = false;
-	/** Session to resume next time, so a conversation survives game restarts. */
+	/** The laptop's tabs, each a Claude Code session resumed after a game restart. */
+	public java.util.List<SavedTab> tabs = new java.util.ArrayList<>();
+	/** Which tab was selected. */
+	public int activeTab = 0;
+	/** Old single-conversation setting (before tabs). Moved into {@link #tabs} on first load. */
 	public String lastSessionId = "";
+
+	public static final class SavedTab {
+		public String sessionId = "";
+		public String title = "";
+
+		public SavedTab() {
+		}
+
+		public SavedTab(String sessionId, String title) {
+			this.sessionId = sessionId;
+			this.title = title;
+		}
+	}
 
 	public static ClaudeConfig get() {
 		if (instance == null) {

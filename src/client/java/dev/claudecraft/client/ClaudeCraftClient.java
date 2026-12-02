@@ -18,6 +18,7 @@ import net.minecraft.network.chat.Component;
 public class ClaudeCraftClient implements ClientModInitializer {
 	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(ClaudeCraft.id("main"));
 	private static KeyMapping openKey;
+	private static KeyMapping scrollKey;
 	private static boolean openNextTick;
 	private static boolean sendingPublicly;
 
@@ -28,6 +29,9 @@ public class ClaudeCraftClient implements ClientModInitializer {
 
 		openKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key.claudecraft.open_laptop", InputConstants.KEY_K, CATEGORY));
+		// Held with the mouse wheel to scroll the offhand mini screen (see MouseHandlerMixin). Vanilla doesn't use Left Alt.
+		scrollKey = KeyMappingHelper.registerKeyMapping(
+				new KeyMapping("key.claudecraft.scroll_offhand", InputConstants.KEY_LALT, CATEGORY));
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (openKey.consumeClick()) {
@@ -110,8 +114,11 @@ public class ClaudeCraftClient implements ClientModInitializer {
 					.executes(ctx -> showHelp(ctx.getSource()))
 					.then(ClientCommands.literal("help").executes(ctx -> showHelp(ctx.getSource())))
 					.then(ClientCommands.literal("new").executes(ctx -> {
-						ClaudeSession.get().newConversation();
-						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r started a new conversation."));
+						if (!ClaudeTabs.newTab()) {
+							ctx.getSource().sendError(Component.literal("You already have " + ClaudeTabs.MAX_TABS + " tabs. Close one on the laptop first."));
+							return 0;
+						}
+						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r opened a new tab. Your other conversations are still on the laptop."));
 						return 1;
 					}))
 					.then(ClientCommands.literal("allow").executes(ctx -> {
@@ -141,8 +148,8 @@ public class ClaudeCraftClient implements ClientModInitializer {
 								ClaudeConfig cfg = ClaudeConfig.get();
 								cfg.workingDirectory = StringArgumentType.getString(ctx, "path").strip();
 								cfg.save();
-								ClaudeSession.get().newConversation();
-								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r now works in " + cfg.resolvedWorkingDirectory()));
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r now works in " + cfg.resolvedWorkingDirectory()
+										+ (ClaudeTabs.newTab() ? " (in a new tab)." : ". Close a tab on the laptop to start one there.")));
 								return 1;
 							})))
 					.then(ClientCommands.literal("adddir").then(ClientCommands.argument("path", StringArgumentType.greedyString())
@@ -157,7 +164,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 									cfg.extraDirectories.add(path.toString());
 									cfg.save();
 								}
-								ClaudeSession.get().reloadSettingsKeepingConversation();
+								ClaudeTabs.reloadSettingsKeepingConversations();
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r can now also work in " + path));
 								return 1;
 							})))
@@ -167,7 +174,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 								ClaudeConfig cfg = ClaudeConfig.get();
 								boolean removed = cfg.extraDirectories.removeIf(d -> ClaudeConfig.expand(d).equals(path));
 								cfg.save();
-								ClaudeSession.get().reloadSettingsKeepingConversation();
+								ClaudeTabs.reloadSettingsKeepingConversations();
 								ctx.getSource().sendFeedback(Component.literal(removed
 										? "§6[Claude]§r removed " + path
 										: "§6[Claude]§r that folder wasn't in the list."));
@@ -190,6 +197,21 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							})
 							.then(ClientCommands.literal("on").executes(ctx -> setEcho(ctx.getSource(), true)))
 							.then(ClientCommands.literal("off").executes(ctx -> setEcho(ctx.getSource(), false))))
+					.then(ClientCommands.literal("opacity")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r the offhand screen is "
+										+ ClaudeConfig.get().offhandOpacity + "% opaque. Change it with /claudecraft opacity <0-100>."));
+								return 1;
+							})
+							.then(ClientCommands.argument("percent", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+									.executes(ctx -> {
+										ClaudeConfig cfg = ClaudeConfig.get();
+										cfg.offhandOpacity = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "percent");
+										cfg.save();
+										ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r offhand screen background set to "
+												+ cfg.offhandOpacity + "% opaque" + (cfg.offhandOpacity == 0 ? " (text only)." : ".")));
+										return 1;
+									})))
 					.then(ClientCommands.literal("toasts")
 							.executes(ctx -> {
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r banner notifications are "
@@ -227,30 +249,31 @@ public class ClaudeCraftClient implements ClientModInitializer {
 								ClaudeConfig cfg = ClaudeConfig.get();
 								cfg.model = StringArgumentType.getString(ctx, "name");
 								cfg.save();
-								ClaudeSession.get().newConversation();
-								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r model set to " + cfg.model));
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r model set to " + cfg.model
+										+ (ClaudeTabs.newTab() ? " (in a new tab)." : ". Close a tab on the laptop to start one with it.")));
 								return 1;
 							}))));
 		});
 
-		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ClaudeSession.get().shutdown());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ClaudeTabs.shutdownAll());
 	}
 
 	/** Command, what it does. Shown by /claudecraft help. */
 	private static final String[][] HELP = {
 			{"/claude", "open the laptop"},
 			{"/claude <message>", "send Claude a message"},
-			{"/claudecraft new", "start a new conversation"},
+			{"/claudecraft new", "open a new tab (other tabs are kept)"},
 			{"/claudecraft stop", "stop what Claude is doing"},
 			{"/claudecraft allow", "allow Claude's permission request"},
 			{"/claudecraft deny", "deny Claude's permission request"},
-			{"/claudecraft dir <path>", "change Claude's main folder (new conversation)"},
+			{"/claudecraft dir <path>", "change Claude's main folder (opens a new tab)"},
 			{"/claudecraft adddir <path>", "let Claude use another folder too"},
 			{"/claudecraft removedir <path>", "take a folder away from Claude"},
 			{"/claudecraft dirs", "list the folders Claude can use"},
-			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (new conversation)"},
+			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (opens a new tab)"},
 			{"/claudecraft key [key]", "show or change the laptop open/close key"},
 			{"/claudecraft echo [on|off]", "show Claude's replies in your chat too"},
+			{"/claudecraft opacity [0-100]", "how see-through the offhand screen is"},
 			{"/claudecraft toasts [on|off]", "show or hide the banner when Claude is done or needs you"},
 			{"/claudecraft sounds [on|off]", "turn the notification sounds on or off"},
 			{"/claudecraft anywhere [on|off]", "open Claude with the key or /claude without a laptop"},
@@ -364,9 +387,11 @@ public class ClaudeCraftClient implements ClientModInitializer {
 
 	/** Key and /claude: allowed with "anywhere" on, or with a laptop in the inventory or offhand. Placed laptops always work. */
 	private static boolean canAccessWithoutPlacedLaptop() {
-		if (ClaudeConfig.get().accessAnywhere) {
-			return true;
-		}
+		return ClaudeConfig.get().accessAnywhere || hasLaptop();
+	}
+
+	/** True when a laptop is in the player's inventory or offhand. */
+	public static boolean hasLaptop() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null) {
 			return false;
@@ -411,6 +436,22 @@ public class ClaudeCraftClient implements ClientModInitializer {
 				? "§6[Claude]§r " + openKeyName() + " and /claude now open Claude anywhere, no laptop needed."
 				: "§6[Claude]§r you now need a laptop in your inventory or offhand, or a placed one, to open Claude."));
 		return 1;
+	}
+
+	/** True while the offhand scroll key is held. Reads the key directly so it also works with chat open. */
+	public static boolean isScrollKeyHeld() {
+		if (scrollKey == null || scrollKey.isUnbound()) {
+			return false;
+		}
+		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(scrollKey);
+		if (key.getType() == InputConstants.Type.KEYBOARD) {
+			return InputConstants.isKeyDown(key.getValue());
+		}
+		return scrollKey.isDown();
+	}
+
+	public static String scrollKeyName() {
+		return scrollKey == null ? "Left Alt" : scrollKey.getTranslatedKeyMessage().getString();
 	}
 
 	public static boolean isLaptopInOffhand() {

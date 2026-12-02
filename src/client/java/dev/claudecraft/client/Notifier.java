@@ -18,8 +18,12 @@ public final class Notifier {
 	private Notifier() {
 	}
 
-	public static void notify(ClaudeSession.Status status, String title, String body) {
+	public static void notify(ClaudeSession session, ClaudeSession.Status status, String title, String body) {
 		Minecraft mc = Minecraft.getInstance();
+		boolean background = session != ClaudeSession.get();
+		if (background) {
+			title = title + " (" + oneLine(session.title(), 24) + ")"; // Say which tab, since it isn't the one shown.
+		}
 
 		ClaudeConfig cfg = ClaudeConfig.get();
 		if (cfg.sounds) switch (status) {
@@ -29,7 +33,7 @@ public final class Notifier {
 			default -> { }
 		}
 
-		if (mc.gui.screen() instanceof LaptopScreen) {
+		if (mc.gui.screen() instanceof LaptopScreen && !background) {
 			return; // You're already reading it.
 		}
 
@@ -40,7 +44,7 @@ public final class Notifier {
 				case NEEDS_YOU -> ChatFormatting.YELLOW;
 				default -> ChatFormatting.RED;
 			};
-			ClaudeSession.PermissionRequest pr = ClaudeSession.get().pendingPermission();
+			ClaudeSession.PermissionRequest pr = session.pendingPermission();
 			String text = pr != null
 					? "wants to use " + pr.summary() + ". Type yes or no (laptop in offhand), or /claudecraft allow | deny."
 					: (body == null ? "" : body.strip());
@@ -49,7 +53,7 @@ public final class Notifier {
 		}
 
 		// No toast while the mini screen in your offhand already shows it, or if toasts are turned off.
-		if (!cfg.toasts || ClaudeCraftClient.isLaptopInOffhand()) {
+		if (!cfg.toasts || (ClaudeCraftClient.isLaptopInOffhand() && !background)) {
 			return;
 		}
 		String key = ClaudeCraftClient.openKeyName();

@@ -1,0 +1,13 @@
+{
+	"schemaVersion": 1,
+	"id": "claudecraft-gametest",
+	"version": "1.0.0",
+	"name": "ClaudeCraft game tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": ["dev.claudecraft.gametest.LaptopTabsGameTest"]
+	},
+	"depends": {
+		"claudecraft": "*"
+	}
+}

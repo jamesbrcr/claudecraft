@@ -24,7 +24,30 @@ public final class StatusHud {
 	static final int RED = 0xFFE5534B;
 	static final int GREY = 0xFF8A8A8A;
 
+	/** How many lines the offhand screen is scrolled up from the newest. 0 = following the conversation. */
+	private static int offhandScroll;
+	/** Largest useful offhandScroll, from the last frame drawn. */
+	private static int offhandMaxScroll;
+	private static ClaudeSession offhandShownTab;
+
 	private StatusHud() {
+	}
+
+	/**
+	 * Called from MouseHandlerMixin for every mouse wheel move. Returns true (and scrolls the offhand
+	 * screen) only while the scroll key is held and the mini screen is showing; otherwise the game
+	 * handles the wheel as usual.
+	 */
+	public static boolean handleScroll(double amount) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || amount == 0 || !ClaudeCraftClient.isLaptopInOffhand() || mc.gui.hud.isHidden()) {
+			return false;
+		}
+		if (!(mc.gui.screen() == null || mc.gui.screen() instanceof ChatScreen) || !ClaudeCraftClient.isScrollKeyHeld()) {
+			return false;
+		}
+		offhandScroll = Math.max(0, Math.min(offhandMaxScroll, offhandScroll + (amount > 0 ? 3 : -3)));
+		return true;
 	}
 
 	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -38,25 +61,34 @@ public final class StatusHud {
 		boolean chatOpen = mc.gui.screen() instanceof ChatScreen;
 		if (holdingLaptop && (mc.gui.screen() == null || chatOpen)) {
 			drawOffhandScreen(g, mc.font, session, chatOpen);
-		} else {
-			drawStatusLight(g, mc.font, session, 10, 10, true);
+		} else if (!(mc.gui.screen() instanceof LaptopScreen) && ClaudeCraftClient.hasLaptop()) {
+			// The selected tab's light, shown whenever you carry a laptop. The laptop window has its own light.
+			// A small green dot beside it when another tab finished while you weren't looking.
+			boolean otherDone = false;
+			for (ClaudeSession tab : ClaudeTabs.all()) {
+				otherDone |= tab != session && tab.status() == ClaudeSession.Status.DONE;
+			}
+			if (otherDone) {
+				disc(g, 21, 10, 2, GREEN);
+			}
+			drawStatusLight(g, mc.font, session, 10, 10, true, otherDone ? 27 : 20);
 		}
 	}
 
 	/** The status light: grey idle, spinning orange working, pulsing yellow needs you, green done, red error. */
 	static void drawStatusLight(GuiGraphicsExtractor g, Font font, ClaudeSession session, int cx, int cy, boolean withLabel) {
+		drawStatusLight(g, font, session, cx, cy, withLabel, cx + 10);
+	}
+
+	/** Same, with the label starting at {@code labelX}. */
+	static void drawStatusLight(GuiGraphicsExtractor g, Font font, ClaudeSession session, int cx, int cy, boolean withLabel, int labelX) {
 		ClaudeSession.Status status = session.status();
 		long t = Util.getMillis();
 		String label = null;
 		int labelColor = 0xFFFFFFFF;
 
 		switch (status) {
-			case IDLE -> {
-				if (!session.isRunning() && session.transcript().isEmpty()) {
-					return; // Nothing to show until you start using Claude.
-				}
-				disc(g, cx, cy, 3, GREY);
-			}
+			case IDLE -> disc(g, cx, cy, 3, GREY);
 			case WORKING -> {
 				int lead = (int) ((t / 90) % 8);
 				for (int i = 0; i < 8; i++) {
@@ -94,7 +126,7 @@ public final class StatusHud {
 			}
 		}
 		if (withLabel && label != null) {
-			g.text(font, label, cx + 10, cy - 4, labelColor, true);
+			g.text(font, label, labelX, cy - 3, labelColor, true); // Letters sit in the top 7 rows, so this centres them on the light.
 		}
 	}
 
@@ -104,15 +136,17 @@ public final class StatusHud {
 		int x = 6;
 		int y = Math.max(20, g.guiHeight() / 2 - h / 2 - 20);
 
-		// Laptop lid with a bezel, and a thin base underneath.
-		g.fill(x, y, x + w, y + h, 0xE0303236);
-		g.fill(x + 3, y + 3, x + w - 3, y + h - 3, 0xE8151618);
-		g.fill(x - 4, y + h, x + w + 4, y + h + 3, 0xE0484B50);
+		// Laptop lid with a bezel, and a thin base underneath. /claudecraft opacity sets how solid they are.
+		int alpha = Math.round(Math.max(0, Math.min(100, ClaudeConfig.get().offhandOpacity)) * 255 / 100f) << 24;
+		g.fill(x, y, x + w, y + h, alpha | 0x303236);
+		g.fill(x + 3, y + 3, x + w - 3, y + h - 3, alpha | 0x151618);
+		g.fill(x - 4, y + h, x + w + 4, y + h + 3, alpha | 0x484B50);
+		boolean textShadow = alpha < (0x80 << 24); // Keeps text readable over the world when the screen is see-through.
 
 		int sx = x + 6;
 		int sw = w - 12;
-		drawStatusLight(g, font, session, sx + 4, y + 10, false);
-		g.text(font, "Claude · " + statusText(session), sx + 12, y + 6, 0xFFE8E8E8, false);
+		drawStatusLight(g, font, session, sx + 4, y + 9, false);
+		g.text(font, "Claude · " + statusText(session), sx + 12, y + 6, 0xFFE8E8E8, textShadow);
 		g.fill(sx, y + 17, sx + sw, y + 18, 0x40FFFFFF);
 
 		int lineTop = y + 21;
@@ -123,7 +157,11 @@ public final class StatusHud {
 		List<Integer> colors = new ArrayList<>();
 		ClaudeSession.PermissionRequest pr = session.pendingPermission();
 		List<ClaudeSession.Entry> entries = session.transcript();
-		int start = Math.max(0, entries.size() - 6);
+		if (offhandShownTab != session) {
+			offhandShownTab = session; // Switched tabs: jump back to the newest messages.
+			offhandScroll = 0;
+		}
+		int start = Math.max(0, entries.size() - 60); // Enough history to scroll back through.
 		for (int i = start; i < entries.size(); i++) {
 			ClaudeSession.Entry e = entries.get(i);
 			String prefix = switch (e.kind()) {
@@ -149,11 +187,26 @@ public final class StatusHud {
 			}
 		}
 
-		int from = Math.max(0, lines.size() - maxLines);
+		offhandMaxScroll = Math.max(0, lines.size() - maxLines);
+		offhandScroll = Math.min(offhandScroll, offhandMaxScroll);
+		int end = lines.size() - offhandScroll;
+		int from = Math.max(0, end - maxLines);
 		int ly = lineTop;
-		for (int i = from; i < lines.size(); i++) {
-			g.text(font, lines.get(i), sx, ly, colors.get(i), false);
+		for (int i = from; i < end; i++) {
+			g.text(font, lines.get(i), sx, ly, colors.get(i), textShadow);
 			ly += font.lineHeight;
+		}
+		// Markers when there's more to see, at the right of the title row and the bottom edge.
+		if (from > 0) {
+			String more = "↑ " + ClaudeCraftClient.scrollKeyName() + "+scroll";
+			if (font.width("Claude · " + statusText(session)) + 14 + font.width(more) > sw) {
+				more = "↑";
+			}
+			g.text(font, more, sx + sw - font.width(more), y + 6, GREY, textShadow);
+		}
+		if (offhandScroll > 0) {
+			String newer = "↓ " + offhandScroll + " newer";
+			g.text(font, newer, sx + sw - font.width(newer), y + h - 4 - font.lineHeight, YELLOW, true);
 		}
 		if (lines.isEmpty()) {
 			String hint = ClaudeConfig.get().offhandChatToClaude
@@ -161,7 +214,7 @@ public final class StatusHud {
 					: "Press " + ClaudeCraftClient.openKeyName() + " to talk to Claude";
 			int hy = lineTop;
 			for (FormattedCharSequence seq : font.split(FormattedText.of(hint), sw)) {
-				g.text(font, seq, sx, hy, GREY, false);
+				g.text(font, seq, sx, hy, GREY, textShadow);
 				hy += font.lineHeight;
 			}
 		}

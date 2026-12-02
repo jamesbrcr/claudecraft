@@ -34,8 +34,8 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
 ## Features
 
 - **Laptop block.** Craft it, place it, right-click it to open a chat window styled like the Claude desktop app.
-- **Laptop in your offhand.** A small laptop screen beside your gameplay shows the latest messages. While it's in your offhand, **anything you type in normal chat goes to Claude and is never sent to the server**. Claude's replies show on the mini screen, not in Minecraft chat (unless you turn on `/claudecraft echo on`). Start a message with `!` to send it to public chat instead.
-- **Status light** in the top-left corner:
+- **Laptop in your offhand.** A small laptop screen beside your gameplay shows the latest messages. While it's in your offhand, **anything you type in normal chat goes to Claude and is never sent to the server**. Claude's replies show on the mini screen, not in Minecraft chat (unless you turn on `/claudecraft echo on`). Start a message with `!` to send it to public chat instead. Hold **Left Alt** and use the mouse wheel to scroll back through the conversation on the mini screen; the rest of the time the wheel changes hotbar slots as usual. Make the mini screen more or less see-through with `/claudecraft opacity`.
+- **Status light** in the top-left corner for the selected tab, shown whenever a laptop is in your inventory or offhand (with no laptop on you there's no light). A small green dot next to it means another tab finished while you were away; it goes once you open that tab. The light hides while the laptop window is open, since the window has its own:
   - grey: idle
   - spinning orange: Claude is working
   - pulsing yellow: Claude needs you (a permission request or a question)
@@ -43,7 +43,8 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
   - red: something went wrong
 - **Sound and toast** when Claude finishes or needs you. The toast only says Claude is done or needs you; Claude's words are shown only on the laptop, unless you turn on chat echo. Turn them off with `/claudecraft toasts off` and `/claudecraft sounds off` if you only want the status light.
 - **Allow / Deny buttons** for Claude's permission requests (file edits, commands). With the laptop in your offhand, type **yes** or **no** in chat to answer. Any other message denies the request and is passed to Claude as guidance.
-- **Conversations survive game restarts** (the session is resumed).
+- **Tabs.** Each tab on the laptop is its own conversation. **New** opens a new tab and keeps the others; click a tab to switch to it, and click its **×** (or middle-click it) to close it for good. A tab keeps working while you look at another one, and a small light on the tab shows its status. When a tab finishes while you're on another one, its top edge turns green until you open it. Up to 8 tabs.
+- **Conversations survive game restarts.** Your tabs come back and each one picks up where it left off.
 
 ## Controls
 
@@ -52,11 +53,14 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
 | `K` | Opens the laptop window while a laptop is in your inventory or offhand, and closes it again. With `/claudecraft anywhere on` it works without a laptop. Change the key with `/claudecraft key <key>` |
 | Right-click a placed laptop | Opens the laptop window (always works) |
 | Laptop in offhand (`F` to swap) | Shows the mini screen; normal chat goes to Claude |
+| Hold `Left Alt` + mouse wheel | Scrolls the offhand mini screen (works with chat open too). Only while the key is held; otherwise the wheel scrolls the hotbar. Change the key in Controls → ClaudeCraft |
 | Typing in the laptop window | Any letter jumps into the message box. While you're typing, `K` just types a k; after you send, `K` closes the laptop again |
 | `Enter` in the laptop window | Sends your message (or selects the message box if it isn't selected) |
 | `Esc` | Closes the laptop |
 | Mouse wheel in the laptop window | Scrolls the conversation |
-| **New** button | Ends the conversation and starts a fresh one: clears the screen, and Claude forgets the earlier messages (your files and settings are untouched) |
+| **New** button | Opens a new tab with a fresh conversation. Your other tabs are kept |
+| Click a tab | Switches to that conversation |
+| **×** on a tab, or middle-click it | Closes the tab for good: stops Claude in it and removes the conversation from the laptop |
 | **Stop** button | Interrupts what Claude is doing right now, like Esc in Claude Code. The conversation stays. Only clickable while Claude is working or waiting on you |
 | **Allow** / **Deny** buttons | Answer Claude's permission request |
 
@@ -69,20 +73,22 @@ Every command runs only on your computer; none of them are sent to the server.
 | `/claudecraft help` (or just `/claudecraft`) | Lists all of these commands in your chat. Click one to type it |
 | `/claude` | Opens the laptop window (needs a laptop in your inventory unless access anywhere is on) |
 | `/claude <message>` | Sends a message to Claude without opening the window (same rule) |
-| `/claudecraft new` | Starts a new conversation (clears the laptop screen) |
+| `/claudecraft new` | Opens a new tab (your other tabs are kept) |
 | `/claudecraft stop` | Stops what Claude is doing right now |
 | `/claudecraft allow` | Allows Claude's pending permission request |
 | `/claudecraft deny` | Denies Claude's pending permission request |
-| `/claudecraft dir <path>` | Changes Claude's main folder (starts a new conversation), e.g. `/claudecraft dir ~/projects/my-site` |
+| `/claudecraft dir <path>` | Changes Claude's main folder (opens a new tab), e.g. `/claudecraft dir ~/projects/my-site` |
 | `/claudecraft adddir <path>` | Lets Claude use another folder too, keeping your conversation, e.g. `/claudecraft adddir ~/Documents/School` |
 | `/claudecraft removedir <path>` | Takes a folder away from Claude |
 | `/claudecraft dirs` | Lists the folders Claude can work in |
-| `/claudecraft model <name>` | Switches the model (starts a new conversation), e.g. `opus`, `sonnet`, `haiku` |
+| `/claudecraft model <name>` | Switches the model (opens a new tab), e.g. `opus`, `sonnet`, `haiku` |
 | `/claudecraft key` | Shows the laptop's open/close key |
 | `/claudecraft key <key>` | Changes the open/close key, e.g. `/claudecraft key j`, `/claudecraft key f6`, `/claudecraft key mouse 4`. If another keybinding already uses that key, nothing changes and you're told what it's bound to. Esc isn't allowed |
 | `/claudecraft echo` | Shows whether chat echo is on or off |
 | `/claudecraft echo on` | Also shows Claude's replies in your chat (only you see them) |
 | `/claudecraft echo off` | Shows Claude's replies only on the laptop (the default) |
+| `/claudecraft opacity` | Shows how see-through the offhand mini screen is |
+| `/claudecraft opacity <0-100>` | Sets the mini screen's background from 0 (invisible, text only) to 100 (solid). Default 90 |
 | `/claudecraft toasts` | Shows whether banner notifications are on or off |
 | `/claudecraft toasts on` / `off` | Shows or hides the banner when Claude is done, needs you or hits a problem (on by default) |
 | `/claudecraft sounds` | Shows whether notification sounds are on or off |
@@ -107,7 +113,7 @@ Claude Code works in one **main folder** plus any **extra folders** you add, and
 For school work, either:
 
 - add the folder and keep your Minecraft conversation: `/claudecraft adddir ~/Documents/School`
-- or make it the main folder (this starts a new conversation): `/claudecraft dir ~/Documents/School`
+- or make it the main folder (this opens a new tab): `/claudecraft dir ~/Documents/School`
 
 Folder names with spaces are fine, for example `/claudecraft adddir ~/Documents/AP History`.
 
@@ -121,6 +127,7 @@ Settings are stored in `.minecraft/config/claudecraft.json`:
 | `workingDirectory` | `.minecraft/claudecraft-workspace` | The folder Claude reads and edits files in |
 | `extraDirectories` | `[]` | More folders Claude may read and edit, passed as `--add-dir` |
 | `offhandChatToClaude` | `true` | With the laptop in your offhand, chat goes to Claude (start with `!` to chat publicly) |
+| `offhandOpacity` | `90` | How solid the offhand mini screen's background is, 0–100. Set with `/claudecraft opacity` |
 | `toasts` | `true` | Banner when Claude is done, needs you or hits a problem. `/claudecraft toasts off` turns it off |
 | `sounds` | `true` | Sound when Claude is done, needs you or hits a problem. `/claudecraft sounds off` turns it off |
 | `echoRepliesToChat` | `false` | Also show Claude's replies in your local chat. Turn on with `/claudecraft echo on` |
@@ -129,6 +136,8 @@ Settings are stored in `.minecraft/config/claudecraft.json`:
 | `permissionMode` | `manual` | `manual` asks you before edits and commands. `acceptEdits` allows file edits automatically. |
 
 ## Development
+
+`gradlew runClientGameTest` runs the automated test: a separate test copy of Minecraft that clicks through the laptop's tabs with the real mouse, on the title screen and in a world.
 
 ```bash
 ./gradlew runClient   # launch a dev Minecraft with the mod
@@ -159,7 +168,9 @@ It writes your messages to the process's stdin as JSON lines and reads events fr
 | `src/main/.../block/LaptopBlock.java` | Placeable laptop that opens the screen on right-click |
 | `src/main/.../item/LaptopItem.java` | Laptop item: places the laptop block; offhand shows the mini screen |
 | `src/client/.../ClaudeSession.java` | Runs the `claude` process and parses its events |
+| `src/client/.../ClaudeTabs.java` | The laptop tabs: one conversation per tab, saved between game restarts |
 | `src/client/.../LaptopScreen.java` | The desktop-app style chat window |
+| `src/client/.../mixin/MouseHandlerMixin.java` | Hold Left Alt and scroll to scroll the offhand mini screen |
 | `src/client/.../StatusHud.java` | Status light and offhand mini screen |
 | `src/client/.../Notifier.java` | Toast, sound and chat line |
 | `src/client/.../ClaudeCraftClient.java` | Key binding, commands and HUD registration |
