@@ -19,12 +19,16 @@ public final class ClaudeConfig {
 	public String claudePath = "";
 	/** Folder Claude works in. Empty means .minecraft/claudecraft-workspace. */
 	public String workingDirectory = "";
+	/** Extra folders Claude may read and edit (passed as --add-dir), e.g. "~/Documents/School". */
+	public java.util.List<String> extraDirectories = new java.util.ArrayList<>();
+	/** While the laptop is in your offhand, chat messages go to Claude instead of the server. Start a message with ! to send it publicly. */
+	public boolean offhandChatToClaude = true;
 	/** Model alias or id passed to --model. Empty means your Claude Code default. */
 	public String model = "";
 	/** Claude Code permission mode: manual, acceptEdits, plan, auto, ... */
 	public String permissionMode = "manual";
-	/** Also print Claude's finished replies into your (local only) chat. */
-	public boolean echoToChat = true;
+	/** Also show Claude's replies in your chat (only you can see them). Off by default; turn on with /claudecraft echo on. */
+	public boolean echoRepliesToChat = false;
 	/** Session to resume next time, so a conversation survives game restarts. */
 	public String lastSessionId = "";
 
@@ -62,11 +66,29 @@ public final class ClaudeConfig {
 
 	public Path resolvedWorkingDirectory() {
 		if (workingDirectory != null && !workingDirectory.isBlank()) {
-			String dir = workingDirectory.startsWith("~")
-					? System.getProperty("user.home") + workingDirectory.substring(1)
-					: workingDirectory;
-			return Path.of(dir);
+			return expand(workingDirectory);
 		}
 		return FabricLoader.getInstance().getGameDir().resolve("claudecraft-workspace");
+	}
+
+	public java.util.List<Path> resolvedExtraDirectories() {
+		java.util.List<Path> out = new java.util.ArrayList<>();
+		if (extraDirectories != null) {
+			for (String d : extraDirectories) {
+				if (d != null && !d.isBlank()) {
+					out.add(expand(d));
+				}
+			}
+		}
+		return out;
+	}
+
+	/** Turns "~/Documents" into an absolute path. */
+	public static Path expand(String path) {
+		String p = path.strip();
+		if (p.equals("~") || p.startsWith("~/")) {
+			p = System.getProperty("user.home") + p.substring(1);
+		}
+		return Path.of(p).toAbsolutePath().normalize();
 	}
 }

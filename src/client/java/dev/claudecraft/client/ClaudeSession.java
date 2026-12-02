@@ -183,6 +183,19 @@ public final class ClaudeSession {
 		setStatus(Status.IDLE);
 	}
 
+	/**
+	 * Applies changed settings (like extra folders) by restarting Claude Code on the next message,
+	 * resuming the same conversation.
+	 */
+	public void reloadSettingsKeepingConversation() {
+		if (status == Status.WORKING || status == Status.NEEDS_YOU) {
+			interrupt();
+		}
+		stopProcess();
+		pendingPermission = null;
+		setStatus(Status.IDLE);
+	}
+
 	/** Called when you look at the reply, so the green "done" light goes back to idle. */
 	public void acknowledge() {
 		if (status == Status.DONE || status == Status.ERROR) {
@@ -216,6 +229,10 @@ public final class ClaudeSession {
 					"--permission-prompt-tool", "stdio",
 					"--permission-mode", cfg.permissionMode == null || cfg.permissionMode.isBlank() ? "manual" : cfg.permissionMode,
 					"--append-system-prompt", SYSTEM_PROMPT));
+			for (Path extra : cfg.resolvedExtraDirectories()) {
+				cmd.add("--add-dir");
+				cmd.add(extra.toString());
+			}
 			if (cfg.model != null && !cfg.model.isBlank()) {
 				cmd.add("--model");
 				cmd.add(cfg.model);

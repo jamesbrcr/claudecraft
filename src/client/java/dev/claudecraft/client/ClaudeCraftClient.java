@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(ClaudeCraft.id("main"));
 	private static KeyMapping openKey;
 	private static boolean openNextTick;
+	private static boolean sendingPublicly;
 
 	@Override
 	public void onInitializeClient() {
@@ -41,6 +43,42 @@ public class ClaudeCraftClient implements ClientModInitializer {
 
 		HudElementRegistry.addLast(ClaudeCraft.id("status"), StatusHud::extract);
 
+		// With the laptop in your offhand, normal chat goes to Claude and never reaches the server.
+		// Start a message with "!" to send it to the server's public chat instead.
+		ClientSendMessageEvents.ALLOW_CHAT.register(message -> {
+			if (sendingPublicly || !ClaudeConfig.get().offhandChatToClaude || !isLaptopInOffhand()) {
+				return true;
+			}
+			Minecraft mc = Minecraft.getInstance();
+			if (message.startsWith("!")) {
+				String publicMessage = message.substring(1).strip();
+				if (!publicMessage.isEmpty()) {
+					sendingPublicly = true;
+					try {
+						mc.player.connection.sendChat(publicMessage);
+					} finally {
+						sendingPublicly = false;
+					}
+				}
+				return false;
+			}
+			// Nothing is added to chat; the conversation shows on the offhand mini screen.
+			ClaudeSession session = ClaudeSession.get();
+			if (session.pendingPermission() != null) {
+				String answer = message.strip().toLowerCase(java.util.Locale.ROOT);
+				if (java.util.Set.of("y", "yes", "allow", "ok", "sure").contains(answer)) {
+					session.answerPermission(true);
+					return false;
+				}
+				if (java.util.Set.of("n", "no", "deny", "nope").contains(answer)) {
+					session.answerPermission(false);
+					return false;
+				}
+			}
+			session.send(message);
+			return false;
+		});
+
 		// Client commands run on your machine only; they are never sent to the server.
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> {
 			dispatcher.register(ClientCommands.literal("claude")
@@ -57,9 +95,29 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							})));
 
 			dispatcher.register(ClientCommands.literal("claudecraft")
+					.executes(ctx -> showHelp(ctx.getSource()))
+					.then(ClientCommands.literal("help").executes(ctx -> showHelp(ctx.getSource())))
 					.then(ClientCommands.literal("new").executes(ctx -> {
 						ClaudeSession.get().newConversation();
 						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r started a new conversation."));
+						return 1;
+					}))
+					.then(ClientCommands.literal("allow").executes(ctx -> {
+						if (ClaudeSession.get().pendingPermission() == null) {
+							ctx.getSource().sendError(Component.literal("Claude isn't waiting for permission."));
+							return 0;
+						}
+						ClaudeSession.get().answerPermission(true);
+						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r allowed."));
+						return 1;
+					}))
+					.then(ClientCommands.literal("deny").executes(ctx -> {
+						if (ClaudeSession.get().pendingPermission() == null) {
+							ctx.getSource().sendError(Component.literal("Claude isn't waiting for permission."));
+							return 0;
+						}
+						ClaudeSession.get().answerPermission(false);
+						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r denied."));
 						return 1;
 					}))
 					.then(ClientCommands.literal("stop").executes(ctx -> {
@@ -75,6 +133,59 @@ public class ClaudeCraftClient implements ClientModInitializer {
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r now works in " + cfg.resolvedWorkingDirectory()));
 								return 1;
 							})))
+					.then(ClientCommands.literal("adddir").then(ClientCommands.argument("path", StringArgumentType.greedyString())
+							.executes(ctx -> {
+								java.nio.file.Path path = ClaudeConfig.expand(StringArgumentType.getString(ctx, "path"));
+								if (!java.nio.file.Files.isDirectory(path)) {
+									ctx.getSource().sendError(Component.literal("Folder not found: " + path));
+									return 0;
+								}
+								ClaudeConfig cfg = ClaudeConfig.get();
+								if (!cfg.resolvedExtraDirectories().contains(path)) {
+									cfg.extraDirectories.add(path.toString());
+									cfg.save();
+								}
+								ClaudeSession.get().reloadSettingsKeepingConversation();
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r can now also work in " + path));
+								return 1;
+							})))
+					.then(ClientCommands.literal("removedir").then(ClientCommands.argument("path", StringArgumentType.greedyString())
+							.executes(ctx -> {
+								java.nio.file.Path path = ClaudeConfig.expand(StringArgumentType.getString(ctx, "path"));
+								ClaudeConfig cfg = ClaudeConfig.get();
+								boolean removed = cfg.extraDirectories.removeIf(d -> ClaudeConfig.expand(d).equals(path));
+								cfg.save();
+								ClaudeSession.get().reloadSettingsKeepingConversation();
+								ctx.getSource().sendFeedback(Component.literal(removed
+										? "§6[Claude]§r removed " + path
+										: "§6[Claude]§r that folder wasn't in the list."));
+								return 1;
+							})))
+					.then(ClientCommands.literal("key")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r the laptop open/close key is "
+										+ openKeyName() + ". Change it with /claudecraft key <key>, e.g. /claudecraft key j"));
+								return 1;
+							})
+							.then(ClientCommands.argument("key", StringArgumentType.greedyString())
+									.suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(KEY_SUGGESTIONS, builder))
+									.executes(ctx -> rebindOpenKey(ctx.getSource(), StringArgumentType.getString(ctx, "key")))))
+					.then(ClientCommands.literal("echo")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r chat echo is "
+										+ (ClaudeConfig.get().echoRepliesToChat ? "on" : "off") + ". Use /claudecraft echo on|off."));
+								return 1;
+							})
+							.then(ClientCommands.literal("on").executes(ctx -> setEcho(ctx.getSource(), true)))
+							.then(ClientCommands.literal("off").executes(ctx -> setEcho(ctx.getSource(), false))))
+					.then(ClientCommands.literal("dirs").executes(ctx -> {
+						ClaudeConfig cfg = ClaudeConfig.get();
+						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r main folder: " + cfg.resolvedWorkingDirectory()));
+						for (java.nio.file.Path p : cfg.resolvedExtraDirectories()) {
+							ctx.getSource().sendFeedback(Component.literal("  also: " + p));
+						}
+						return 1;
+					}))
 					.then(ClientCommands.literal("model").then(ClientCommands.argument("name", StringArgumentType.word())
 							.executes(ctx -> {
 								ClaudeConfig cfg = ClaudeConfig.get();
@@ -87,6 +198,131 @@ public class ClaudeCraftClient implements ClientModInitializer {
 		});
 
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ClaudeSession.get().shutdown());
+	}
+
+	/** Command, what it does. Shown by /claudecraft help. */
+	private static final String[][] HELP = {
+			{"/claude", "open the laptop"},
+			{"/claude <message>", "send Claude a message"},
+			{"/claudecraft new", "start a new conversation"},
+			{"/claudecraft stop", "stop what Claude is doing"},
+			{"/claudecraft allow", "allow Claude's permission request"},
+			{"/claudecraft deny", "deny Claude's permission request"},
+			{"/claudecraft dir <path>", "change Claude's main folder (new conversation)"},
+			{"/claudecraft adddir <path>", "let Claude use another folder too"},
+			{"/claudecraft removedir <path>", "take a folder away from Claude"},
+			{"/claudecraft dirs", "list the folders Claude can use"},
+			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (new conversation)"},
+			{"/claudecraft key [key]", "show or change the laptop open/close key"},
+			{"/claudecraft echo [on|off]", "show Claude's replies in your chat too"},
+			{"/claudecraft help", "show this list"},
+	};
+
+	private static int showHelp(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source) {
+		source.sendFeedback(Component.literal("§6--- ClaudeCraft commands ---"));
+		for (String[] row : HELP) {
+			// Clicking a command puts it in your chat box, ready to finish and send.
+			String suggestion = row[0].replaceAll(" [<\\[].*$", " ");
+			source.sendFeedback(Component.literal(row[0]).withStyle(style -> style
+							.withColor(net.minecraft.ChatFormatting.YELLOW)
+							.withClickEvent(new net.minecraft.network.chat.ClickEvent.SuggestCommand(suggestion))
+							.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(Component.literal("Click to type it"))))
+					.append(Component.literal(" - " + row[1]).withStyle(net.minecraft.ChatFormatting.GRAY)));
+		}
+		source.sendFeedback(Component.literal("§7Laptop in offhand: chat goes to Claude, §f!message§7 goes to public chat, §fyes§7/§fno§7 answers permission requests. "
+				+ openKeyName() + " opens and closes the laptop."));
+		return 1;
+	}
+
+	private static final java.util.List<String> KEY_SUGGESTIONS = buildKeySuggestions();
+
+	private static java.util.List<String> buildKeySuggestions() {
+		java.util.List<String> keys = new java.util.ArrayList<>();
+		for (char c = 'a'; c <= 'z'; c++) {
+			keys.add(String.valueOf(c));
+		}
+		for (char c = '0'; c <= '9'; c++) {
+			keys.add(String.valueOf(c));
+		}
+		for (int i = 1; i <= 12; i++) {
+			keys.add("f" + i);
+		}
+		keys.addAll(java.util.List.of("grave.accent", "minus", "equal", "left.bracket", "right.bracket", "backslash",
+				"semicolon", "apostrophe", "comma", "period", "slash", "tab", "caps.lock", "left.alt", "right.alt",
+				"right.shift", "right.control", "insert", "delete", "home", "end", "page.up", "page.down",
+				"keypad.0", "keypad.1", "keypad.2", "keypad.3", "keypad.4", "keypad.5", "keypad.6", "keypad.7",
+				"keypad.8", "keypad.9", "mouse.4", "mouse.5"));
+		return keys;
+	}
+
+	/** Turns what you typed ("j", "F6", "page up", "mouse 4") into a Minecraft key. Returns null if unknown. */
+	private static InputConstants.Key parseKey(String typed) {
+		String name = typed.strip().toLowerCase(java.util.Locale.ROOT).replace(' ', '.').replace('_', '.');
+		if (name.isEmpty()) {
+			return null;
+		}
+		if (!name.startsWith("key.")) {
+			name = name.startsWith("mouse.") ? "key." + name : "key.keyboard." + name;
+		}
+		try {
+			InputConstants.Key key = InputConstants.getKey(name);
+			if (key == null || key.equals(InputConstants.UNKNOWN) || key.getValue() == -1) {
+				return null;
+			}
+			return key;
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private static int rebindOpenKey(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, String typed) {
+		InputConstants.Key key = parseKey(typed);
+		if (key == null) {
+			source.sendError(Component.literal("\"" + typed + "\" isn't a key I recognise. Try a letter like j, a number, or f6."));
+			return 0;
+		}
+		if (key.getName().equals("key.keyboard.escape")) {
+			source.sendError(Component.literal("Esc is reserved for menus. Try a different key."));
+			return 0;
+		}
+		if (openKey.matches(key)) {
+			source.sendFeedback(Component.literal("§6[Claude]§r " + key.getDisplayName().getString() + " is already the laptop key."));
+			return 1;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		for (KeyMapping other : mc.options.keyMappings) {
+			if (other != openKey && !other.isUnbound() && other.matches(key)) {
+				source.sendError(Component.literal(key.getDisplayName().getString() + " is already bound to \""
+						+ Component.translatable(other.getName()).getString() + "\" ("
+						+ other.getCategory().label().getString() + "). Try a different key."));
+				return 0;
+			}
+		}
+		openKey.setKey(key);
+		KeyMapping.resetMapping();
+		mc.options.save();
+		source.sendFeedback(Component.literal("§6[Claude]§r the laptop now opens and closes with "
+				+ key.getDisplayName().getString() + "."));
+		return 1;
+	}
+
+	public static KeyMapping openKey() {
+		return openKey;
+	}
+
+	private static int setEcho(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		cfg.echoRepliesToChat = on;
+		cfg.save();
+		source.sendFeedback(Component.literal(on
+				? "§6[Claude]§r replies will also show in your chat (only you can see them)."
+				: "§6[Claude]§r replies will only show on the laptop."));
+		return 1;
+	}
+
+	public static boolean isLaptopInOffhand() {
+		Minecraft mc = Minecraft.getInstance();
+		return mc.player != null && mc.player.getOffhandItem().getItem() == ClaudeCraft.LAPTOP_ITEM;
 	}
 
 	public static String openKeyName() {

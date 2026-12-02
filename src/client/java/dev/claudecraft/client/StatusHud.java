@@ -5,6 +5,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
@@ -34,8 +35,9 @@ public final class StatusHud {
 		ClaudeSession session = ClaudeSession.get();
 		boolean holdingLaptop = mc.player.getOffhandItem().getItem() == ClaudeCraft.LAPTOP_ITEM;
 
-		if (holdingLaptop && mc.gui.screen() == null) {
-			drawOffhandScreen(g, mc.font, session);
+		boolean chatOpen = mc.gui.screen() instanceof ChatScreen;
+		if (holdingLaptop && (mc.gui.screen() == null || chatOpen)) {
+			drawOffhandScreen(g, mc.font, session, chatOpen);
 		} else {
 			drawStatusLight(g, mc.font, session, 10, 10, true);
 		}
@@ -96,7 +98,7 @@ public final class StatusHud {
 		}
 	}
 
-	private static void drawOffhandScreen(GuiGraphicsExtractor g, Font font, ClaudeSession session) {
+	private static void drawOffhandScreen(GuiGraphicsExtractor g, Font font, ClaudeSession session, boolean chatOpen) {
 		int w = 170;
 		int h = 104;
 		int x = 6;
@@ -141,7 +143,7 @@ public final class StatusHud {
 			}
 		}
 		if (pr != null) {
-			for (FormattedCharSequence seq : font.split(FormattedText.of("Allow " + pr.summary() + "? Open the laptop to answer."), sw)) {
+			for (FormattedCharSequence seq : font.split(FormattedText.of("Allow " + pr.summary() + "? Type yes or no in chat."), sw)) {
 				lines.add(seq);
 				colors.add(YELLOW);
 			}
@@ -154,7 +156,17 @@ public final class StatusHud {
 			ly += font.lineHeight;
 		}
 		if (lines.isEmpty()) {
-			g.text(font, "Press " + ClaudeCraftClient.openKeyName() + " to talk to Claude", sx, lineTop, GREY, false);
+			String hint = ClaudeConfig.get().offhandChatToClaude
+					? "Type in chat to talk to Claude. Start with ! to chat publicly."
+					: "Press " + ClaudeCraftClient.openKeyName() + " to talk to Claude";
+			int hy = lineTop;
+			for (FormattedCharSequence seq : font.split(FormattedText.of(hint), sw)) {
+				g.text(font, seq, sx, hy, GREY, false);
+				hy += font.lineHeight;
+			}
+		}
+		if (chatOpen && ClaudeConfig.get().offhandChatToClaude) {
+			g.text(font, "Chat goes to Claude · ! for public", x + 4, y + h + 6, CLAUDE_ORANGE, true);
 		}
 	}
 

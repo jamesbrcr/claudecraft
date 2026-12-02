@@ -7,7 +7,11 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 
-/** Toast, sound and (local only) chat line when Claude finishes or needs you. Runs on the game thread. */
+/**
+ * Sound and toast when Claude finishes or needs you. Runs on the game thread.
+ * Claude's words only appear on the laptop (the window, or the mini screen while it's in your
+ * offhand), unless you turn on /claudecraft echo, which copies replies into your local chat.
+ */
 public final class Notifier {
 	private static final SystemToast.SystemToastId TOAST_ID = new SystemToast.SystemToastId(6000L);
 
@@ -16,7 +20,6 @@ public final class Notifier {
 
 	public static void notify(ClaudeSession.Status status, String title, String body) {
 		Minecraft mc = Minecraft.getInstance();
-		boolean laptopOpen = mc.gui.screen() instanceof LaptopScreen;
 
 		switch (status) {
 			case DONE -> mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 0.6f));
@@ -25,23 +28,36 @@ public final class Notifier {
 			default -> { }
 		}
 
-		if (laptopOpen) {
-			return; // You're already looking at it.
+		if (mc.gui.screen() instanceof LaptopScreen) {
+			return; // You're already reading it.
 		}
 
-		SystemToast.addOrUpdate(mc.gui.toastManager(), TOAST_ID, Component.literal(title), Component.literal(oneLine(body, 60)));
-
-		if (ClaudeConfig.get().echoToChat && mc.player != null) {
+		// Optional (off by default): copy Claude's reply into your chat. Client side only, never sent to the server.
+		if (ClaudeConfig.get().echoRepliesToChat && mc.player != null) {
 			ChatFormatting color = switch (status) {
 				case DONE -> ChatFormatting.GREEN;
 				case NEEDS_YOU -> ChatFormatting.YELLOW;
 				default -> ChatFormatting.RED;
 			};
-			Component line = Component.literal("[Claude] ").withStyle(color)
-					.append(Component.literal(oneLine(body, 240)).withStyle(ChatFormatting.WHITE))
-					.append(Component.literal("  (" + ClaudeCraftClient.openKeyName() + " to open)").withStyle(ChatFormatting.DARK_GRAY));
-			mc.gui.hud.getChat().addClientSystemMessage(line);
+			ClaudeSession.PermissionRequest pr = ClaudeSession.get().pendingPermission();
+			String text = pr != null
+					? "wants to use " + pr.summary() + ". Type yes or no (laptop in offhand), or /claudecraft allow | deny."
+					: (body == null ? "" : body.strip());
+			mc.gui.hud.getChat().addClientSystemMessage(Component.literal("[Claude] ").withStyle(color)
+					.append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
 		}
+
+		// No toast while the mini screen in your offhand already shows it.
+		if (ClaudeCraftClient.isLaptopInOffhand()) {
+			return;
+		}
+		String key = ClaudeCraftClient.openKeyName();
+		String hint = switch (status) {
+			case NEEDS_YOU -> "Press " + key + " to answer";
+			case ERROR -> "Press " + key + " to see what happened";
+			default -> "Press " + key + " to read the reply";
+		};
+		SystemToast.addOrUpdate(mc.gui.toastManager(), TOAST_ID, Component.literal(title), Component.literal(hint));
 	}
 
 	static String oneLine(String text, int max) {

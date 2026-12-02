@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -66,7 +67,7 @@ public class LaptopScreen extends Screen {
 		String previous = input == null ? "" : input.getValue();
 		input = new EditBox(font, left + 6, bottom - 22, w - 62, 18, Component.literal("Message Claude"));
 		input.setMaxLength(8000);
-		input.setHint(Component.literal("Message Claude…"));
+		input.setHint(Component.literal("Type to message Claude · " + ClaudeCraftClient.openKeyName() + " or Esc to close"));
 		input.setValue(previous);
 		addRenderableWidget(input);
 		sendButton = addRenderableWidget(Button.builder(Component.literal("Send"), b -> submit())
@@ -77,7 +78,8 @@ public class LaptopScreen extends Screen {
 		denyButton = addRenderableWidget(Button.builder(Component.literal("Deny"), b -> session.answerPermission(false))
 				.bounds(right - 52, bottom - 46, 46, 18).build());
 
-		setInitialFocus(input);
+		// The message box starts unselected so the open/close key can close the laptop.
+		// Typing any other character selects it automatically (see charTyped).
 		builtWidth = -1;
 		session.acknowledge();
 	}
@@ -88,16 +90,40 @@ public class LaptopScreen extends Screen {
 			session.send(text);
 			input.setValue("");
 			scrollFromBottom = 0;
+			// Deselect the box so the open/close key works again; typing reselects it.
+			setFocused(null);
+			input.setFocused(false);
 		}
 	}
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		if ((event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) && input.isFocused()) {
-			submit();
+		boolean enter = event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER;
+		if (input.isFocused()) {
+			if (enter) {
+				submit();
+				return true;
+			}
+			return super.keyPressed(event); // Typing: the open/close key just types its letter.
+		}
+		if (ClaudeCraftClient.openKey() != null && ClaudeCraftClient.openKey().matches(event)) {
+			onClose();
+			return true;
+		}
+		if (enter) {
+			setFocused(input);
 			return true;
 		}
 		return super.keyPressed(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		if (!input.isFocused() && event.isAllowedChatCharacter()) {
+			setFocused(input);
+			return input.charTyped(event);
+		}
+		return super.charTyped(event);
 	}
 
 	@Override
