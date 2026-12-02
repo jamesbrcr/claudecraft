@@ -50,7 +50,12 @@ java {
 	}
 }
 
-
+// Ship the license inside the mod jar, as MIT requires.
+jar {
+	from("LICENSE") {
+		rename { "LICENSE_claudecraft" }
+	}
+}
 
 // Client game tests: `gradlew runClientGameTest` starts a separate test copy of Minecraft
 // (its own folder under build/run) and drives it with real mouse and keyboard input.

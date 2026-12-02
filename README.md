@@ -6,9 +6,11 @@ Talk to Claude Code from inside Minecraft (Fabric, Minecraft 26.3). It uses **yo
 
 Everything you type and every reply stays on your computer. Nothing goes through the Minecraft server.
 
+> ClaudeCraft is an unofficial fan project. It is not affiliated with or endorsed by Anthropic or Mojang. You need your own Claude Code subscription.
+
 ## First-time setup
 
-**1. Install the mod.** You need Minecraft 26.3 with [Fabric Loader](https://fabricmc.net/use/installer/) and [Fabric API](https://modrinth.com/mod/fabric-api). Put the Fabric API jar and `claudecraft-<version>.jar` in your `.minecraft/mods` folder, then start Minecraft with the Fabric profile. Minecraft 26.3 runs on Java 25, which the official launcher includes.
+**1. Install the mod.** You need Minecraft 26.3 with [Fabric Loader](https://fabricmc.net/use/installer/) and [Fabric API](https://modrinth.com/mod/fabric-api). Download `claudecraft-<version>.jar` from the [Releases page](https://github.com/jamesbrcr/claudecraft/releases). Put the Fabric API jar and the ClaudeCraft jar in your `.minecraft/mods` folder, then start Minecraft with the Fabric profile. Minecraft 26.3 runs on Java 25, which the official launcher includes.
 
 **2. Get Claude Code.** ClaudeCraft talks to [Claude Code](https://code.claude.com/docs/en/quickstart) on your computer, using your own Claude plan (like Pro or Max). You don't have to set it up before playing: the first time you open the laptop, it checks for you and walks you through it.
 
@@ -35,7 +37,7 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
 
 - **Laptop block.** Craft it, place it, right-click it to open a chat window styled like the Claude desktop app.
 - **Laptop in your offhand.** A small laptop screen beside your gameplay shows the latest messages. While it's in your offhand, **anything you type in normal chat goes to Claude and is never sent to the server**. Claude's replies show on the mini screen, not in Minecraft chat (unless you turn on `/claudecraft echo on`). Start a message with `!` to send it to public chat instead. Hold **Left Alt** and use the mouse wheel to scroll back through the conversation on the mini screen; the rest of the time the wheel changes hotbar slots as usual. Make the mini screen more or less see-through with `/claudecraft opacity`.
-- **Status light** in the top-left corner for the selected tab, shown whenever a laptop is in your inventory or offhand (with no laptop on you there's no light). A small green dot next to it means another tab finished while you were away; it goes once you open that tab. The light hides while the laptop window is open, since the window has its own:
+- **Status light** in the top-left corner for the selected tab, shown whenever a laptop is in your inventory or offhand, or always with `/claudecraft anywhere on` (otherwise, with no laptop on you there's no light). A small green dot next to it means another tab finished while you were away; it goes once you open that tab. The light hides while the laptop window is open, since the window has its own:
   - grey: idle
   - spinning orange: Claude is working
   - pulsing yellow: Claude needs you (a permission request or a question)
@@ -106,7 +108,17 @@ Every command runs only on your computer; none of them are sent to the server.
 | `yes` / `y` / `allow` / `ok` / `sure` | Allows a pending permission request |
 | `no` / `n` / `deny` / `nope` | Denies a pending permission request |
 
+## Multiplayer
+
+ClaudeCraft runs on your computer, so other players never see your messages or Claude's replies. The laptop itself is a block, though, so where you can get one depends on the world:
+
+- **Singleplayer, LAN worlds you host, and servers that have ClaudeCraft installed:** craft or place a laptop as usual.
+- **Servers without ClaudeCraft:** you can't craft or hold a laptop there. Turn on `/claudecraft anywhere on` and press `K` to open Claude without one. The status light still shows in the top-left; the offhand mini screen needs a laptop, so it won't.
+
 ## What Claude can access on your computer
+
+**Claude Code can edit files and run commands on your computer.** Only press **Allow** for requests you understand. If you're unsure, press **Deny** and ask Claude what it's trying to do.
+
 
 Claude Code works in one **main folder** plus any **extra folders** you add, and can read and edit files there. In `manual` permission mode it asks you (yellow light, Allow / Deny) before editing files or running commands. Anything outside those folders also needs your approval each time.
 
@@ -174,3 +186,7 @@ It writes your messages to the process's stdin as JSON lines and reads events fr
 | `src/client/.../StatusHud.java` | Status light and offhand mini screen |
 | `src/client/.../Notifier.java` | Toast, sound and chat line |
 | `src/client/.../ClaudeCraftClient.java` | Key binding, commands and HUD registration |
+
+## License
+
+[MIT](LICENSE). Minecraft is a trademark of Mojang. Claude and Claude Code are trademarks of Anthropic.

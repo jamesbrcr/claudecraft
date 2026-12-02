@@ -61,8 +61,8 @@ public final class StatusHud {
 		boolean chatOpen = mc.gui.screen() instanceof ChatScreen;
 		if (holdingLaptop && (mc.gui.screen() == null || chatOpen)) {
 			drawOffhandScreen(g, mc.font, session, chatOpen);
-		} else if (!(mc.gui.screen() instanceof LaptopScreen) && ClaudeCraftClient.hasLaptop()) {
-			// The selected tab's light, shown whenever you carry a laptop. The laptop window has its own light.
+		} else if (!(mc.gui.screen() instanceof LaptopScreen) && (ClaudeCraftClient.hasLaptop() || ClaudeConfig.get().accessAnywhere)) {
+			// The selected tab's light, shown whenever you carry a laptop or can open Claude anywhere. The laptop window has its own light.
 			// A small green dot beside it when another tab finished while you weren't looking.
 			boolean otherDone = false;
 			for (ClaudeSession tab : ClaudeTabs.all()) {

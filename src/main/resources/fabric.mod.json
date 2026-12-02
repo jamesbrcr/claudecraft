@@ -5,8 +5,13 @@
 	"name": "ClaudeCraft",
 	"description": "Talk to Claude Code from inside Minecraft, with a laptop, a status HUD and notifications.",
 	"authors": [
-		"ClaudeCraft"
+		"jamesbrcr"
 	],
+	"contact": {
+		"homepage": "https://github.com/jamesbrcr/claudecraft",
+		"sources": "https://github.com/jamesbrcr/claudecraft",
+		"issues": "https://github.com/jamesbrcr/claudecraft/issues"
+	},
 	"license": "MIT",
 	"icon": "assets/claudecraft/icon.png",
 	"environment": "*",
