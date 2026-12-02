@@ -1,0 +1,36 @@
+{
+	"parent": "block/block",
+	"textures": {
+		"particle": "claudecraft:block/laptop_body",
+		"body": "claudecraft:block/laptop_body",
+		"keyboard": "claudecraft:block/laptop_keyboard",
+		"screen": "claudecraft:block/laptop_screen"
+	},
+	"elements": [
+		{
+			"from": [2, 0, 3],
+			"to": [14, 1, 14],
+			"faces": {
+				"down":  { "uv": [2, 2, 14, 13], "texture": "#body", "cullface": "down" },
+				"up":    { "uv": [2, 1, 14, 12], "texture": "#keyboard" },
+				"north": { "uv": [2, 15, 14, 16], "texture": "#body" },
+				"south": { "uv": [2, 15, 14, 16], "texture": "#body" },
+				"west":  { "uv": [3, 15, 14, 16], "texture": "#body" },
+				"east":  { "uv": [3, 15, 14, 16], "texture": "#body" }
+			}
+		},
+		{
+			"from": [2, 1, 13],
+			"to": [14, 11, 14],
+			"rotation": { "origin": [8, 1, 13.5], "axis": "x", "angle": 22.5 },
+			"faces": {
+				"north": { "uv": [2, 3, 14, 13], "texture": "#screen" },
+				"south": { "uv": [2, 3, 14, 13], "texture": "#body" },
+				"up":    { "uv": [2, 0, 14, 1], "texture": "#body" },
+				"down":  { "uv": [2, 0, 14, 1], "texture": "#body" },
+				"west":  { "uv": [0, 3, 1, 13], "texture": "#body" },
+				"east":  { "uv": [0, 3, 1, 13], "texture": "#body" }
+			}
+		}
+	]
+}
