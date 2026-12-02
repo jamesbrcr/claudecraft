@@ -59,6 +59,8 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - **Status values:** IDLE grey, WORKING orange spinner, NEEDS_YOU yellow, DONE green, ERROR red.
 - The **New** button starts a new conversation and clears `lastSessionId`. **Stop** interrupts the current turn.
 - `ClaudeSession.resolveClaudeExecutable` uses `claudePath` from the config if set. On Windows it then checks `~\.local\bin\claude.exe`, `~\.claude\local\claude.exe` and `%APPDATA%\npm\claude.cmd`; on Mac/Linux the usual install paths. Otherwise it falls back to PATH.
+- **Setup check (`ClaudeSession.Setup`):** opening the laptop runs `claude auth status` in the background (JSON with `loggedIn`) until the result is READY. Failing to start the process means NOT_INSTALLED. While not READY the laptop shows setup steps instead of the chat, with **Install Claude Code** (opens `INSTALL_URL` through Minecraft's link prompt), **Sign in** (opens a terminal running `claude auth login`) and **Try again**. A message sent while signed out comes back as an `assistant` event with `"error":"authentication_failed"` and a `result` of "Not logged in · Please run /login"; that also switches to NOT_LOGGED_IN. Never collect credentials in-game: sign-in always goes through Claude Code's own browser flow.
+- `docs/` holds README images: `banner.svg` (pixel title plus the Claude Code mascot dressed as Steve), `clawd-steve.svg`, and `crafting-recipe.png` (the crafting grid with a laptop rendered from the real model in the result slot).
 
 ## Decisions the user made (keep these)
 

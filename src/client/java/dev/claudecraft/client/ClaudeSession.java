@@ -40,6 +40,12 @@ public final class ClaudeSession {
 
 	public record PermissionRequest(String requestId, String toolName, String summary, JsonObject input) { }
 
+	/** Whether Claude Code is installed and signed in. The laptop shows setup steps unless READY. */
+	public enum Setup { UNKNOWN, READY, NOT_INSTALLED, NOT_LOGGED_IN }
+
+	/** Where the laptop's Install button sends you. */
+	public static final String INSTALL_URL = "https://code.claude.com/docs/en/quickstart";
+
 	private static final String SYSTEM_PROMPT =
 			"You are being used from inside Minecraft through the ClaudeCraft mod. The user reads your replies "
 					+ "on a small in-game laptop screen while they play, so keep replies short and use plain text with "
@@ -60,6 +66,8 @@ public final class ClaudeSession {
 	private volatile String question = "";
 	private volatile String lastReply = "";
 	private volatile int revision;
+	private volatile Setup setup = Setup.UNKNOWN;
+	private volatile boolean checkingSetup;
 
 	private Process process;
 	private BufferedWriter stdin;
@@ -93,6 +101,14 @@ public final class ClaudeSession {
 	/** Increments whenever anything visible changes, so screens know to re-layout. */
 	public int revision() {
 		return revision;
+	}
+
+	public Setup setup() {
+		return setup;
+	}
+
+	public boolean isCheckingSetup() {
+		return checkingSetup;
 	}
 
 	public boolean isRunning() {
@@ -130,8 +146,107 @@ public final class ClaudeSession {
 			question = "";
 			setStatus(Status.WORKING);
 		} catch (IOException e) {
-			fail("Could not start Claude Code: " + e.getMessage()
-					+ ". Check that the claude CLI is installed and you are logged in (run `claude` in a terminal once).");
+			ClaudeCraft.LOGGER.warn("Could not start Claude Code", e);
+			setSetup(Setup.NOT_INSTALLED);
+			fail("Claude Code isn't installed on this computer. Open the laptop for setup steps.");
+		}
+	}
+
+	/**
+	 * Checks in the background whether Claude Code is installed and signed in, using
+	 * {@code claude auth status}. {@code then} runs on the game thread with the result.
+	 */
+	public void checkSetup(java.util.function.Consumer<Setup> then) {
+		if (checkingSetup) {
+			return;
+		}
+		checkingSetup = true;
+		revision++;
+		Thread t = new Thread(() -> {
+			Setup result = runAuthStatus();
+			checkingSetup = false;
+			setSetup(result);
+			if (then != null) {
+				Minecraft.getInstance().execute(() -> then.accept(result));
+			}
+		}, "ClaudeCraft-setup-check");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private static Setup runAuthStatus() {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		try {
+			ProcessBuilder pb = new ProcessBuilder(resolveClaudeExecutable(cfg), "auth", "status").redirectErrorStream(true);
+			addInstallFoldersToPath(pb);
+			Process p = pb.start();
+			p.getOutputStream().close();
+			String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			if (!p.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) {
+				p.destroyForcibly();
+				return Setup.READY; // Can't tell; let a real message find out.
+			}
+			int brace = out.indexOf('{');
+			if (brace >= 0) {
+				JsonObject json = JsonParser.parseString(out.substring(brace)).getAsJsonObject();
+				if (json.has("loggedIn")) {
+					return json.get("loggedIn").getAsBoolean() ? Setup.READY : Setup.NOT_LOGGED_IN;
+				}
+			}
+			// Older Claude Code without "auth status": assume fine, and catch a login error when sending.
+			return Setup.READY;
+		} catch (IOException e) {
+			return Setup.NOT_INSTALLED;
+		} catch (Exception e) {
+			ClaudeCraft.LOGGER.debug("Could not read claude auth status", e);
+			return Setup.READY;
+		}
+	}
+
+	/**
+	 * Opens a terminal window running {@code claude auth login}, which signs you in through your browser.
+	 * Returns false if no terminal could be opened.
+	 */
+	public boolean openSignInTerminal() {
+		String exe = resolveClaudeExecutable(ClaudeConfig.get());
+		String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+		List<List<String>> attempts = new ArrayList<>();
+		if (os.startsWith("windows")) {
+			// "claude" is found through PATH (set below) so paths with spaces don't need quoting.
+			attempts.add(List.of("cmd", "/c", "start", "cmd", "/k", "claude", "auth", "login"));
+		} else if (os.contains("mac")) {
+			String script = "'" + exe.replace("'", "'\\''") + "' auth login";
+			attempts.add(List.of("osascript",
+					"-e", "tell application \"Terminal\" to activate",
+					"-e", "tell application \"Terminal\" to do script \"" + script.replace("\\", "\\\\").replace("\"", "\\\"") + "\""));
+		} else {
+			attempts.add(List.of("x-terminal-emulator", "-e", exe, "auth", "login"));
+			attempts.add(List.of("gnome-terminal", "--", exe, "auth", "login"));
+			attempts.add(List.of("konsole", "-e", exe, "auth", "login"));
+			attempts.add(List.of("xfce4-terminal", "-x", exe, "auth", "login"));
+			attempts.add(List.of("xterm", "-e", exe, "auth", "login"));
+		}
+		for (List<String> cmd : attempts) {
+			try {
+				ProcessBuilder pb = new ProcessBuilder(cmd);
+				addInstallFoldersToPath(pb);
+				Path exeDir = Path.of(exe).getParent();
+				if (exeDir != null) {
+					pb.environment().put("PATH", exeDir + File.pathSeparator + pb.environment().getOrDefault("PATH", ""));
+				}
+				pb.start();
+				return true;
+			} catch (IOException e) {
+				ClaudeCraft.LOGGER.debug("Could not open terminal with {}", cmd, e);
+			}
+		}
+		return false;
+	}
+
+	private void setSetup(Setup s) {
+		if (setup != s) {
+			setup = s;
+			revision++;
 		}
 	}
 
@@ -243,12 +358,7 @@ public final class ClaudeSession {
 			}
 
 			ProcessBuilder pb = new ProcessBuilder(cmd).directory(workDir.toFile());
-			// Launchers often start Minecraft with a minimal PATH, so add the usual install folders.
-			Map<String, String> env = pb.environment();
-			String home = System.getProperty("user.home");
-			env.put("PATH", String.join(File.pathSeparator,
-					home + "/.local/bin", home + "/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
-					env.getOrDefault("PATH", "/usr/bin:/bin")));
+			addInstallFoldersToPath(pb);
 
 			ClaudeCraft.LOGGER.info("Starting Claude Code in {}", workDir);
 			process = pb.start();
@@ -265,6 +375,16 @@ public final class ClaudeSession {
 			err.setDaemon(true);
 			err.start();
 		}
+	}
+
+	/** Launchers often start Minecraft with a minimal PATH, so add the usual install folders. */
+	private static void addInstallFoldersToPath(ProcessBuilder pb) {
+		Map<String, String> env = pb.environment();
+		String home = System.getProperty("user.home");
+		String path = env.getOrDefault("PATH", env.getOrDefault("Path", "/usr/bin:/bin"));
+		env.put("PATH", String.join(File.pathSeparator,
+				Path.of(home, ".local", "bin").toString(), Path.of(home, ".claude", "local").toString(),
+				"/opt/homebrew/bin", "/usr/local/bin", path));
 	}
 
 	private static String resolveClaudeExecutable(ClaudeConfig cfg) {
@@ -422,6 +542,10 @@ public final class ClaudeSession {
 		if (event.has("parent_tool_use_id") && !event.get("parent_tool_use_id").isJsonNull()) {
 			return; // Messages from subagents; only show the main conversation.
 		}
+		if (str(event, "error").equals("authentication_failed")) {
+			setSetup(Setup.NOT_LOGGED_IN); // "Not logged in · Please run /login"; the result shows a friendlier error.
+			return;
+		}
 		JsonObject message = obj(event, "message");
 		if (message == null || !message.has("content") || !message.get("content").isJsonArray()) {
 			return;
@@ -492,6 +616,10 @@ public final class ClaudeSession {
 		if (wasInterrupted) {
 			add(Kind.INFO, "Stopped.");
 			setStatus(Status.IDLE);
+		} else if (isError && (setup == Setup.NOT_LOGGED_IN || str(event, "result").contains("Not logged in"))) {
+			setSetup(Setup.NOT_LOGGED_IN);
+			stopProcess(); // Start a fresh process after signing in.
+			fail("Claude Code isn't signed in. Open the laptop to sign in.");
 		} else if (isError) {
 			String msg = str(event, "result");
 			if (msg.isBlank()) {

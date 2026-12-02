@@ -2,13 +2,14 @@
 	"type": "minecraft:crafting_shaped",
 	"category": "misc",
 	"key": {
-		"G": "minecraft:glass_pane",
-		"I": "minecraft:iron_ingot",
-		"R": "minecraft:redstone"
+		"G": "#claudecraft:laptop_glass_panes",
+		"T": "minecraft:iron_trapdoor",
+		"R": "minecraft:redstone",
+		"I": "minecraft:iron_ingot"
 	},
 	"pattern": [
 		"GGG",
-		"IRI",
+		"TRT",
 		"III"
 	],
 	"result": {

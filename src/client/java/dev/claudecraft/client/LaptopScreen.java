@@ -18,7 +18,6 @@ import java.util.List;
 public class LaptopScreen extends Screen {
 	private static final int BG_WINDOW = 0xF01E1F22;
 	private static final int BG_TITLE = 0xFF2A2B2F;
-	private static final int BG_USER = 0xFF33302E;
 	private static final int TEXT = 0xFFE8E6E3;
 	private static final int TEXT_DIM = 0xFF9A9894;
 
@@ -31,6 +30,11 @@ public class LaptopScreen extends Screen {
 	private Button allowButton;
 	private Button denyButton;
 	private Button stopButton;
+	private Button installButton;
+	private Button signInButton;
+	private Button retryButton;
+	/** Shown under the setup steps, e.g. when no terminal could be opened. */
+	private String setupNote = "";
 
 	private int left;
 	private int top;
@@ -78,10 +82,93 @@ public class LaptopScreen extends Screen {
 		denyButton = addRenderableWidget(Button.builder(Component.literal("Deny"), b -> session.answerPermission(false))
 				.bounds(right - 52, bottom - 46, 46, 18).build());
 
+		// Setup buttons, shown in the middle of the window until Claude Code is installed and signed in.
+		int mid = (left + right) / 2;
+		int buttonY = setupButtonY();
+		installButton = addRenderableWidget(Button.builder(Component.literal("Install Claude Code"),
+						b -> net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(this, java.net.URI.create(ClaudeSession.INSTALL_URL)))
+				.bounds(mid - 124, buttonY, 120, 20).build());
+		signInButton = addRenderableWidget(Button.builder(Component.literal("Sign in"), b -> {
+			setupNote = session.openSignInTerminal()
+					? "A terminal opened. Finish signing in there, then press Try again."
+					: "Couldn't open a terminal. Open one yourself and run: claude auth login";
+		}).bounds(mid - 124, buttonY, 120, 20).build());
+		retryButton = addRenderableWidget(Button.builder(Component.literal("Try again"), b -> {
+			setupNote = "";
+			session.checkSetup(null);
+		}).bounds(mid + 4, buttonY, 120, 20).build());
+
 		// The message box starts unselected so the open/close key can close the laptop.
 		// Typing any other character selects it automatically (see charTyped).
 		builtWidth = -1;
 		session.acknowledge();
+		if (session.setup() != ClaudeSession.Setup.READY) {
+			session.checkSetup(null);
+		}
+		// Set the buttons' state now, so Allow/Deny/Stop don't flash as usable until the first tick.
+		updateButtons();
+	}
+
+	private void updateButtons() {
+		boolean asking = session.pendingPermission() != null;
+		allowButton.visible = asking;
+		denyButton.visible = asking;
+		ClaudeSession.Status s = session.status();
+		stopButton.active = s == ClaudeSession.Status.WORKING || s == ClaudeSession.Status.NEEDS_YOU;
+
+		ClaudeSession.Setup setup = session.setup();
+		boolean ready = setup == ClaudeSession.Setup.READY;
+		installButton.visible = setup == ClaudeSession.Setup.NOT_INSTALLED;
+		signInButton.visible = setup == ClaudeSession.Setup.NOT_LOGGED_IN;
+		retryButton.visible = setup == ClaudeSession.Setup.NOT_INSTALLED || setup == ClaudeSession.Setup.NOT_LOGGED_IN;
+		retryButton.active = !session.isCheckingSetup();
+		input.active = ready;
+		input.setEditable(ready);
+		sendButton.active = ready;
+	}
+
+	private int setupButtonY() {
+		return (top + 24 + bottom - 28) / 2 + 24;
+	}
+
+	/** Steps shown in place of the conversation until Claude Code is installed and signed in. */
+	private void drawSetup(GuiGraphicsExtractor g) {
+		ClaudeSession.Setup setup = session.setup();
+		int mid = (left + right) / 2;
+		int textWidth = right - left - 40;
+		List<String> lines = new ArrayList<>();
+		String title;
+		if (setup == ClaudeSession.Setup.UNKNOWN) {
+			g.centeredText(font, "Checking Claude Code…", mid, setupButtonY() - 20, TEXT_DIM);
+			return;
+		} else if (setup == ClaudeSession.Setup.NOT_INSTALLED) {
+			title = "Set up Claude Code";
+			lines.add("The laptop talks to Claude Code on this computer, using your own Claude plan (like Pro or Max).");
+			lines.add("1. Press Install Claude Code and follow the steps for your computer.");
+			lines.add("2. Come back here and press Try again.");
+		} else {
+			title = "Sign in to Claude Code";
+			lines.add("Claude Code is installed but not signed in yet.");
+			lines.add("1. Press Sign in. A terminal opens and your browser asks you to log in.");
+			lines.add("2. When it says you're signed in, come back here and press Try again.");
+		}
+		List<FormattedCharSequence> wrapped = new ArrayList<>();
+		for (String l : lines) {
+			wrapped.addAll(font.split(FormattedText.of(l), textWidth));
+		}
+		int y = setupButtonY() - 12 - wrapped.size() * (font.lineHeight + 1) - 16;
+		g.centeredText(font, title, mid, y, StatusHud.CLAUDE_ORANGE);
+		y += 16;
+		for (FormattedCharSequence seq : wrapped) {
+			g.text(font, seq, mid - font.width(seq) / 2, y, TEXT, false);
+			y += font.lineHeight + 1;
+		}
+		String note = session.isCheckingSetup() ? "Checking…" : setupNote;
+		if (!note.isEmpty()) {
+			for (FormattedCharSequence seq : font.split(FormattedText.of(note), textWidth)) {
+				g.text(font, seq, mid - font.width(seq) / 2, setupButtonY() + 28, TEXT_DIM, false);
+			}
+		}
 	}
 
 	private void submit() {
@@ -136,12 +223,9 @@ public class LaptopScreen extends Screen {
 
 	@Override
 	public void tick() {
-		boolean asking = session.pendingPermission() != null;
-		allowButton.visible = asking;
-		denyButton.visible = asking;
+		updateButtons();
 		ClaudeSession.Status s = session.status();
-		stopButton.active = s == ClaudeSession.Status.WORKING || s == ClaudeSession.Status.NEEDS_YOU;
-		if (s == ClaudeSession.Status.DONE || s == ClaudeSession.Status.ERROR) {
+		if (s ==ClaudeSession.Status.DONE || s == ClaudeSession.Status.ERROR) {
 			session.acknowledge(); // You're looking at it, so the HUD light can go back to idle.
 		}
 	}
@@ -186,6 +270,10 @@ public class LaptopScreen extends Screen {
 	}
 
 	private void drawTranscript(GuiGraphicsExtractor g) {
+		if (session.setup() != ClaudeSession.Setup.READY) {
+			drawSetup(g);
+			return;
+		}
 		int textWidth = right - left - 24;
 		if (session.revision() != builtRevision || textWidth != builtWidth) {
 			rebuildLines(textWidth);
@@ -232,7 +320,7 @@ public class LaptopScreen extends Screen {
 				case USER -> {
 					int maxW = textWidth * 3 / 4;
 					for (FormattedCharSequence seq : font.split(FormattedText.of(e.text()), maxW)) {
-						lines.add(new Line(seq, TEXT, right - 12 - font.width(seq), BG_USER));
+						lines.add(new Line(seq, TEXT, right - 12 - font.width(seq), 0));
 					}
 				}
 				case CLAUDE -> {

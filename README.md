@@ -1,8 +1,35 @@
-# ClaudeCraft
+<p align="center">
+  <img src="docs/banner.svg" alt="ClaudeCraft, with the Claude Code mascot dressed as Steve" width="100%">
+</p>
 
 Talk to Claude Code from inside Minecraft (Fabric, Minecraft 26.3). It uses **your own Claude Code login and subscription**: the mod runs the `claude` CLI on your computer, not the paid API.
 
 Everything you type and every reply stays on your computer. Nothing goes through the Minecraft server.
+
+## First-time setup
+
+**1. Install the mod.** You need Minecraft 26.3 with [Fabric Loader](https://fabricmc.net/use/installer/) and [Fabric API](https://modrinth.com/mod/fabric-api). Put the Fabric API jar and `claudecraft-<version>.jar` in your `.minecraft/mods` folder, then start Minecraft with the Fabric profile. Minecraft 26.3 runs on Java 25, which the official launcher includes.
+
+**2. Get Claude Code.** ClaudeCraft talks to [Claude Code](https://code.claude.com/docs/en/quickstart) on your computer, using your own Claude plan (like Pro or Max). You don't have to set it up before playing: the first time you open the laptop, it checks for you and walks you through it.
+
+- **Not installed?** The laptop shows an **Install Claude Code** button that opens the install guide. Install it, then press **Try again**.
+- **Not signed in?** Press **Sign in**. A terminal window opens and your browser asks you to log in to your Claude account. When it says you're signed in, press **Try again**. (If no terminal opens, open one yourself and run `claude auth login`.)
+
+Once it's set up, the laptop goes straight to the chat every time.
+
+**3. Craft a laptop.**
+
+<p align="center">
+  <img src="docs/crafting-recipe.png" alt="Laptop recipe: glass panes across the top, iron trapdoor, redstone, iron trapdoor in the middle, iron ingots across the bottom" width="520">
+</p>
+
+```
+glass pane     glass pane  glass pane      (any colour of glass pane works)
+iron trapdoor  redstone    iron trapdoor
+iron ingot     iron ingot  iron ingot
+```
+
+The laptop is also in the creative menu under **Functional Blocks**. Hold it (in your inventory or offhand) and press `K`, or place it and right-click it.
 
 ## Features
 
@@ -14,7 +41,7 @@ Everything you type and every reply stays on your computer. Nothing goes through
   - pulsing yellow: Claude needs you (a permission request or a question)
   - green: done
   - red: something went wrong
-- **Sound and toast** when Claude finishes or needs you. The toast only says Claude is done or needs you; Claude's words are shown only on the laptop, unless you turn on chat echo.
+- **Sound and toast** when Claude finishes or needs you. The toast only says Claude is done or needs you; Claude's words are shown only on the laptop, unless you turn on chat echo. Turn them off with `/claudecraft toasts off` and `/claudecraft sounds off` if you only want the status light.
 - **Allow / Deny buttons** for Claude's permission requests (file edits, commands). With the laptop in your offhand, type **yes** or **no** in chat to answer. Any other message denies the request and is passed to Claude as guidance.
 - **Conversations survive game restarts** (the session is resumed).
 
@@ -56,6 +83,10 @@ Every command runs only on your computer; none of them are sent to the server.
 | `/claudecraft echo` | Shows whether chat echo is on or off |
 | `/claudecraft echo on` | Also shows Claude's replies in your chat (only you see them) |
 | `/claudecraft echo off` | Shows Claude's replies only on the laptop (the default) |
+| `/claudecraft toasts` | Shows whether banner notifications are on or off |
+| `/claudecraft toasts on` / `off` | Shows or hides the banner when Claude is done, needs you or hits a problem (on by default) |
+| `/claudecraft sounds` | Shows whether notification sounds are on or off |
+| `/claudecraft sounds on` / `off` | Turns the sounds for done, needs you and problems on or off (on by default) |
 | `/claudecraft anywhere` | Shows whether access anywhere is on or off |
 | `/claudecraft anywhere on` | `K` and `/claude` open Claude anywhere, without a laptop |
 | `/claudecraft anywhere off` | You need a laptop in your inventory or offhand, or a placed one (the default) |
@@ -69,16 +100,6 @@ Every command runs only on your computer; none of them are sent to the server.
 | `yes` / `y` / `allow` / `ok` / `sure` | Allows a pending permission request |
 | `no` / `n` / `deny` / `nope` | Denies a pending permission request |
 
-**Recipe** (crafting table):
-
-```
-glass pane  glass pane  glass pane
-iron ingot  redstone    iron ingot
-iron ingot  iron ingot  iron ingot
-```
-
-The laptop is also in the creative menu under **Functional Blocks**.
-
 ## What Claude can access on your computer
 
 Claude Code works in one **main folder** plus any **extra folders** you add, and can read and edit files there. In `manual` permission mode it asks you (yellow light, Allow / Deny) before editing files or running commands. Anything outside those folders also needs your approval each time.
@@ -90,12 +111,6 @@ For school work, either:
 
 Folder names with spaces are fine, for example `/claudecraft adddir ~/Documents/AP History`.
 
-## Requirements
-
-- Claude Code installed and logged in. Run `claude` in a terminal once to sign in.
-- Fabric Loader and Fabric API for Minecraft 26.3.
-- Java 25 to run Minecraft 26.3. The official launcher includes it.
-
 ## Settings
 
 Settings are stored in `.minecraft/config/claudecraft.json`:
@@ -106,6 +121,8 @@ Settings are stored in `.minecraft/config/claudecraft.json`:
 | `workingDirectory` | `.minecraft/claudecraft-workspace` | The folder Claude reads and edits files in |
 | `extraDirectories` | `[]` | More folders Claude may read and edit, passed as `--add-dir` |
 | `offhandChatToClaude` | `true` | With the laptop in your offhand, chat goes to Claude (start with `!` to chat publicly) |
+| `toasts` | `true` | Banner when Claude is done, needs you or hits a problem. `/claudecraft toasts off` turns it off |
+| `sounds` | `true` | Sound when Claude is done, needs you or hits a problem. `/claudecraft sounds off` turns it off |
 | `echoRepliesToChat` | `false` | Also show Claude's replies in your local chat. Turn on with `/claudecraft echo on` |
 | `accessAnywhere` | `false` | Let `K` and `/claude` open Claude without a laptop. Turn on with `/claudecraft anywhere on` |
 | `model` | (your Claude Code default) | Passed to `--model` |

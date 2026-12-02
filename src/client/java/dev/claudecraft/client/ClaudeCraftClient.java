@@ -190,6 +190,22 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							})
 							.then(ClientCommands.literal("on").executes(ctx -> setEcho(ctx.getSource(), true)))
 							.then(ClientCommands.literal("off").executes(ctx -> setEcho(ctx.getSource(), false))))
+					.then(ClientCommands.literal("toasts")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r banner notifications are "
+										+ (ClaudeConfig.get().toasts ? "on" : "off") + ". Use /claudecraft toasts on|off."));
+								return 1;
+							})
+							.then(ClientCommands.literal("on").executes(ctx -> setToasts(ctx.getSource(), true)))
+							.then(ClientCommands.literal("off").executes(ctx -> setToasts(ctx.getSource(), false))))
+					.then(ClientCommands.literal("sounds")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r notification sounds are "
+										+ (ClaudeConfig.get().sounds ? "on" : "off") + ". Use /claudecraft sounds on|off."));
+								return 1;
+							})
+							.then(ClientCommands.literal("on").executes(ctx -> setSounds(ctx.getSource(), true)))
+							.then(ClientCommands.literal("off").executes(ctx -> setSounds(ctx.getSource(), false))))
 					.then(ClientCommands.literal("anywhere")
 							.executes(ctx -> {
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r access anywhere is "
@@ -235,6 +251,8 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (new conversation)"},
 			{"/claudecraft key [key]", "show or change the laptop open/close key"},
 			{"/claudecraft echo [on|off]", "show Claude's replies in your chat too"},
+			{"/claudecraft toasts [on|off]", "show or hide the banner when Claude is done or needs you"},
+			{"/claudecraft sounds [on|off]", "turn the notification sounds on or off"},
 			{"/claudecraft anywhere [on|off]", "open Claude with the key or /claude without a laptop"},
 			{"/claudecraft help", "show this list"},
 	};
@@ -360,8 +378,29 @@ public class ClaudeCraftClient implements ClientModInitializer {
 	private static void sayNeedLaptop() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) {
-			mc.player.sendOverlayMessage(Component.literal(NEED_LAPTOP));
+			// Kept short so it fits above the hotbar; the full hint is in /claude's chat error.
+			mc.player.sendOverlayMessage(Component.literal("You need a laptop to open Claude"));
 		}
+	}
+
+	private static int setToasts(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		cfg.toasts = on;
+		cfg.save();
+		source.sendFeedback(Component.literal(on
+				? "§6[Claude]§r banners will show when Claude is done or needs you."
+				: "§6[Claude]§r no more banners. The status light in the top-left still shows what Claude is doing."));
+		return 1;
+	}
+
+	private static int setSounds(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		cfg.sounds = on;
+		cfg.save();
+		source.sendFeedback(Component.literal(on
+				? "§6[Claude]§r sounds will play when Claude is done or needs you."
+				: "§6[Claude]§r no more notification sounds."));
+		return 1;
 	}
 
 	private static int setAnywhere(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {

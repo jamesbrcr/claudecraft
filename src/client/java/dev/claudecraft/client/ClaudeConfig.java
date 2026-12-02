@@ -29,6 +29,10 @@ public final class ClaudeConfig {
 	public String permissionMode = "manual";
 	/** Also show Claude's replies in your chat (only you can see them). Off by default; turn on with /claudecraft echo on. */
 	public boolean echoRepliesToChat = false;
+	/** Banner (toast) when Claude finishes, needs you or hits a problem. Turn off with /claudecraft toasts off. */
+	public boolean toasts = true;
+	/** Sound when Claude finishes, needs you or hits a problem. Turn off with /claudecraft sounds off. */
+	public boolean sounds = true;
 	/** Let K and /claude open Claude anywhere, even without a laptop. Off by default: you need a laptop in your inventory or offhand, or a placed one. */
 	public boolean accessAnywhere = false;
 	/** Session to resume next time, so a conversation survives game restarts. */

@@ -21,7 +21,8 @@ public final class Notifier {
 	public static void notify(ClaudeSession.Status status, String title, String body) {
 		Minecraft mc = Minecraft.getInstance();
 
-		switch (status) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		if (cfg.sounds) switch (status) {
 			case DONE -> mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 0.6f));
 			case NEEDS_YOU -> mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.2f, 0.8f));
 			case ERROR -> mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f, 0.8f));
@@ -33,7 +34,7 @@ public final class Notifier {
 		}
 
 		// Optional (off by default): copy Claude's reply into your chat. Client side only, never sent to the server.
-		if (ClaudeConfig.get().echoRepliesToChat && mc.player != null) {
+		if (cfg.echoRepliesToChat && mc.player != null) {
 			ChatFormatting color = switch (status) {
 				case DONE -> ChatFormatting.GREEN;
 				case NEEDS_YOU -> ChatFormatting.YELLOW;
@@ -47,8 +48,8 @@ public final class Notifier {
 					.append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
 		}
 
-		// No toast while the mini screen in your offhand already shows it.
-		if (ClaudeCraftClient.isLaptopInOffhand()) {
+		// No toast while the mini screen in your offhand already shows it, or if toasts are turned off.
+		if (!cfg.toasts || ClaudeCraftClient.isLaptopInOffhand()) {
 			return;
 		}
 		String key = ClaudeCraftClient.openKeyName();
