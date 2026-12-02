@@ -22,9 +22,8 @@ Everything you type and every reply stays on your computer. Nothing goes through
 
 | Key or action | What it does |
 |---|---|
-| `K` | Opens the laptop window from anywhere, and closes it again. Change it with `/claudecraft key <key>` |
-| Right-click a placed laptop | Opens the laptop window |
-| Right-click in the air while holding the laptop | Opens the laptop window without placing it |
+| `K` | Opens the laptop window while a laptop is in your inventory or offhand, and closes it again. With `/claudecraft anywhere on` it works without a laptop. Change the key with `/claudecraft key <key>` |
+| Right-click a placed laptop | Opens the laptop window (always works) |
 | Laptop in offhand (`F` to swap) | Shows the mini screen; normal chat goes to Claude |
 | Typing in the laptop window | Any letter jumps into the message box. While you're typing, `K` just types a k; after you send, `K` closes the laptop again |
 | `Enter` in the laptop window | Sends your message (or selects the message box if it isn't selected) |
@@ -41,8 +40,8 @@ Every command runs only on your computer; none of them are sent to the server.
 | Command | What it does |
 |---|---|
 | `/claudecraft help` (or just `/claudecraft`) | Lists all of these commands in your chat. Click one to type it |
-| `/claude` | Opens the laptop window |
-| `/claude <message>` | Sends a message to Claude without opening the window |
+| `/claude` | Opens the laptop window (needs a laptop in your inventory unless access anywhere is on) |
+| `/claude <message>` | Sends a message to Claude without opening the window (same rule) |
 | `/claudecraft new` | Starts a new conversation (clears the laptop screen) |
 | `/claudecraft stop` | Stops what Claude is doing right now |
 | `/claudecraft allow` | Allows Claude's pending permission request |
@@ -57,6 +56,9 @@ Every command runs only on your computer; none of them are sent to the server.
 | `/claudecraft echo` | Shows whether chat echo is on or off |
 | `/claudecraft echo on` | Also shows Claude's replies in your chat (only you see them) |
 | `/claudecraft echo off` | Shows Claude's replies only on the laptop (the default) |
+| `/claudecraft anywhere` | Shows whether access anywhere is on or off |
+| `/claudecraft anywhere on` | `K` and `/claude` open Claude anywhere, without a laptop |
+| `/claudecraft anywhere off` | You need a laptop in your inventory or offhand, or a placed one (the default) |
 
 **In chat, with the laptop in your offhand:**
 
@@ -105,6 +107,7 @@ Settings are stored in `.minecraft/config/claudecraft.json`:
 | `extraDirectories` | `[]` | More folders Claude may read and edit, passed as `--add-dir` |
 | `offhandChatToClaude` | `true` | With the laptop in your offhand, chat goes to Claude (start with `!` to chat publicly) |
 | `echoRepliesToChat` | `false` | Also show Claude's replies in your local chat. Turn on with `/claudecraft echo on` |
+| `accessAnywhere` | `false` | Let `K` and `/claude` open Claude without a laptop. Turn on with `/claudecraft anywhere on` |
 | `model` | (your Claude Code default) | Passed to `--model` |
 | `permissionMode` | `manual` | `manual` asks you before edits and commands. `acceptEdits` allows file edits automatically. |
 
@@ -137,7 +140,7 @@ It writes your messages to the process's stdin as JSON lines and reads events fr
 |---|---|
 | `src/main/.../ClaudeCraft.java` | Registers the laptop block and item |
 | `src/main/.../block/LaptopBlock.java` | Placeable laptop that opens the screen on right-click |
-| `src/main/.../item/LaptopItem.java` | Laptop item: opens the screen on right-click in the air |
+| `src/main/.../item/LaptopItem.java` | Laptop item: places the laptop block; offhand shows the mini screen |
 | `src/client/.../ClaudeSession.java` | Runs the `claude` process and parses its events |
 | `src/client/.../LaptopScreen.java` | The desktop-app style chat window |
 | `src/client/.../StatusHud.java` | Status light and offhand mini screen |

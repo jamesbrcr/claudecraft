@@ -58,7 +58,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - `--permission-prompt-tool stdio` is required. Without it, permission prompts are silently auto-denied.
 - **Status values:** IDLE grey, WORKING orange spinner, NEEDS_YOU yellow, DONE green, ERROR red.
 - The **New** button starts a new conversation and clears `lastSessionId`. **Stop** interrupts the current turn.
-- `ClaudeSession.resolveClaudeExecutable` only checks Mac/Linux install paths, then falls back to PATH. **On Windows** it may need `claudePath` set in the config, or better detection (`claude.exe`, npm `claude.cmd`).
+- `ClaudeSession.resolveClaudeExecutable` uses `claudePath` from the config if set. On Windows it then checks `~\.local\bin\claude.exe`, `~\.claude\local\claude.exe` and `%APPDATA%\npm\claude.cmd`; on Mac/Linux the usual install paths. Otherwise it falls back to PATH.
 
 ## Decisions the user made (keep these)
 
@@ -70,6 +70,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
   - Nothing is echoed into chat.
 - The offhand mini screen **stays on the left side**, even while chat is open. Don't move it.
 - **K opens *and* closes** the laptop. The message box starts unselected, so K closes it; any other character focuses the box and types. After sending, the box is deselected again.
+- **Laptop needed by default.** K and `/claude` (both forms) only work with a laptop in the inventory or offhand; right-clicking a placed laptop always works. `/claudecraft anywhere on` (config `accessAnywhere`, default false) removes the requirement. Other `/claudecraft` commands always work.
 - `/claudecraft key <key>` rebinds the open/close key. If any other keybinding already uses the key, it refuses and names that binding. Esc isn't allowed.
 - Every command must stay client-side (Fabric client commands) and be listed in `/claudecraft help` (the `HELP` array in `ClaudeCraftClient`) **and** in `README.md`.
 - Default working folder: `.minecraft/claudecraft-workspace`. Extra folders, such as school work, are added with `/claudecraft adddir`, which keeps the conversation.
@@ -80,7 +81,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 |---|---|
 | `src/main/java/dev/claudecraft/ClaudeCraft.java` | Registers the block and item, the creative tab entry, and `openLaptopHook` (the common-to-client bridge) |
 | `src/main/java/dev/claudecraft/block/LaptopBlock.java` | Placeable laptop that faces the player and opens the screen on right-click |
-| `src/main/java/dev/claudecraft/item/LaptopItem.java` | Right-click in the air opens the screen |
+| `src/main/java/dev/claudecraft/item/LaptopItem.java` | Places the laptop block. Right-clicking the air deliberately does nothing (user decision) |
 | `src/client/java/dev/claudecraft/client/ClaudeCraftClient.java` | Key binding, commands, help, chat routing, HUD registration |
 | `src/client/java/dev/claudecraft/client/ClaudeSession.java` | The `claude` process, event parsing, state |
 | `src/client/java/dev/claudecraft/client/ClaudeConfig.java` | `config/claudecraft.json` |

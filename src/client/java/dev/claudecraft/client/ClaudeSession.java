@@ -272,6 +272,21 @@ public final class ClaudeSession {
 			return cfg.claudePath;
 		}
 		String home = System.getProperty("user.home");
+		if (System.getProperty("os.name", "").toLowerCase().startsWith("windows")) {
+			String appData = System.getenv("APPDATA");
+			List<String> winCandidates = new ArrayList<>(List.of(
+					home + "\\.local\\bin\\claude.exe",
+					home + "\\.claude\\local\\claude.exe"));
+			if (appData != null) {
+				winCandidates.add(appData + "\\npm\\claude.cmd");
+			}
+			for (String candidate : winCandidates) {
+				if (Files.isRegularFile(Path.of(candidate))) {
+					return candidate;
+				}
+			}
+			return "claude.exe";
+		}
 		for (String candidate : List.of(
 				home + "/.local/bin/claude",
 				home + "/.claude/local/claude",

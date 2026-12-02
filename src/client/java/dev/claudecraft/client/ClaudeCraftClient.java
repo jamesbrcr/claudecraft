@@ -31,7 +31,11 @@ public class ClaudeCraftClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (openKey.consumeClick()) {
-				openNextTick = true;
+				if (canAccessWithoutPlacedLaptop()) {
+					openNextTick = true;
+				} else {
+					sayNeedLaptop();
+				}
 			}
 			if (openNextTick) {
 				openNextTick = false;
@@ -83,11 +87,19 @@ public class ClaudeCraftClient implements ClientModInitializer {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> {
 			dispatcher.register(ClientCommands.literal("claude")
 					.executes(ctx -> {
+						if (!canAccessWithoutPlacedLaptop()) {
+							ctx.getSource().sendError(Component.literal(NEED_LAPTOP));
+							return 0;
+						}
 						openNextTick = true;
 						return 1;
 					})
 					.then(ClientCommands.argument("message", StringArgumentType.greedyString())
 							.executes(ctx -> {
+								if (!canAccessWithoutPlacedLaptop()) {
+									ctx.getSource().sendError(Component.literal(NEED_LAPTOP));
+									return 0;
+								}
 								String msg = StringArgumentType.getString(ctx, "message");
 								ClaudeSession.get().send(msg);
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r sent. You'll get a notification when it's done."));
@@ -178,6 +190,14 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							})
 							.then(ClientCommands.literal("on").executes(ctx -> setEcho(ctx.getSource(), true)))
 							.then(ClientCommands.literal("off").executes(ctx -> setEcho(ctx.getSource(), false))))
+					.then(ClientCommands.literal("anywhere")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r access anywhere is "
+										+ (ClaudeConfig.get().accessAnywhere ? "on" : "off") + ". Use /claudecraft anywhere on|off."));
+								return 1;
+							})
+							.then(ClientCommands.literal("on").executes(ctx -> setAnywhere(ctx.getSource(), true)))
+							.then(ClientCommands.literal("off").executes(ctx -> setAnywhere(ctx.getSource(), false))))
 					.then(ClientCommands.literal("dirs").executes(ctx -> {
 						ClaudeConfig cfg = ClaudeConfig.get();
 						ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r main folder: " + cfg.resolvedWorkingDirectory()));
@@ -215,6 +235,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (new conversation)"},
 			{"/claudecraft key [key]", "show or change the laptop open/close key"},
 			{"/claudecraft echo [on|off]", "show Claude's replies in your chat too"},
+			{"/claudecraft anywhere [on|off]", "open Claude with the key or /claude without a laptop"},
 			{"/claudecraft help", "show this list"},
 	};
 
@@ -317,6 +338,39 @@ public class ClaudeCraftClient implements ClientModInitializer {
 		source.sendFeedback(Component.literal(on
 				? "§6[Claude]§r replies will also show in your chat (only you can see them)."
 				: "§6[Claude]§r replies will only show on the laptop."));
+		return 1;
+	}
+
+	private static final String NEED_LAPTOP =
+			"You need a laptop in your inventory, or right-click a placed one. Use /claudecraft anywhere on to open Claude without one.";
+
+	/** Key and /claude: allowed with "anywhere" on, or with a laptop in the inventory or offhand. Placed laptops always work. */
+	private static boolean canAccessWithoutPlacedLaptop() {
+		if (ClaudeConfig.get().accessAnywhere) {
+			return true;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) {
+			return false;
+		}
+		return isLaptopInOffhand()
+				|| mc.player.getInventory().contains(stack -> stack.getItem() == ClaudeCraft.LAPTOP_ITEM);
+	}
+
+	private static void sayNeedLaptop() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) {
+			mc.player.sendOverlayMessage(Component.literal(NEED_LAPTOP));
+		}
+	}
+
+	private static int setAnywhere(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		cfg.accessAnywhere = on;
+		cfg.save();
+		source.sendFeedback(Component.literal(on
+				? "§6[Claude]§r " + openKeyName() + " and /claude now open Claude anywhere, no laptop needed."
+				: "§6[Claude]§r you now need a laptop in your inventory or offhand, or a placed one, to open Claude."));
 		return 1;
 	}
 
