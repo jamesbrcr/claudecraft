@@ -37,6 +37,8 @@ public final class ClaudeConfig {
 	public int offhandOpacity = 90;
 	/** Let K and /claude open Claude anywhere, even without a laptop. Off by default: you need a laptop in your inventory or offhand, or a placed one. */
 	public boolean accessAnywhere = false;
+	/** Hold the voice key (V) to talk to Claude. The speech model downloads the first time, after you agree. */
+	public boolean voiceInput = true;
 	/** The laptop's tabs, each a Claude Code session resumed after a game restart. */
 	public java.util.List<SavedTab> tabs = new java.util.ArrayList<>();
 	/** Which tab was selected. */

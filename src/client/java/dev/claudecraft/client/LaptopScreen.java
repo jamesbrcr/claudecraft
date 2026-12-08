@@ -37,6 +37,8 @@ public class LaptopScreen extends Screen {
 	}
 
 	private EditBox input;
+	private String voiceNote = "";
+	private long voiceNoteUntil;
 	private Button sendButton;
 	private Button allowButton;
 	private Button denyButton;
@@ -83,7 +85,8 @@ public class LaptopScreen extends Screen {
 		String previous = input == null ? "" : input.getValue();
 		input = new EditBox(font, left + 6, bottom - 22, w - 62, 18, Component.literal("Message Claude"));
 		input.setMaxLength(8000);
-		input.setHint(Component.literal("Type to message Claude · " + ClaudeCraftClient.openKeyName() + " or Esc to close"));
+		input.setHint(Component.literal("Type, or hold " + VoiceInput.keyName() + " to talk · "
+				+ ClaudeCraftClient.openKeyName() + " or Esc to close"));
 		input.setValue(previous);
 		addRenderableWidget(input);
 		sendButton = addRenderableWidget(Button.builder(Component.literal("Send"), b -> submit())
@@ -210,14 +213,46 @@ public class LaptopScreen extends Screen {
 			return true;
 		}
 		if (enter) {
-			setFocused(input);
+			if (!input.getValue().isBlank()) {
+				submit(); // Something is waiting in the box (e.g. spoken text): send it.
+			} else {
+				setFocused(input);
+			}
 			return true;
 		}
 		return super.keyPressed(event);
 	}
 
+	/** True while the message box is selected, so keys type letters instead of acting as shortcuts. */
+	public boolean isTyping() {
+		return input != null && input.isFocused();
+	}
+
+	/**
+	 * Puts spoken text into the message box, ready to check and send with Enter. The box stays unselected,
+	 * so holding the talk key again adds more instead of typing its letter.
+	 */
+	public void insertVoiceText(String text) {
+		if (input == null || !input.active) {
+			showVoiceNote("Finish setting up Claude Code first.");
+			return;
+		}
+		String current = input.getValue();
+		input.setValue(current.isBlank() ? text : current.stripTrailing() + " " + text);
+		input.moveCursorToEnd(false);
+		showVoiceNote("Press Enter to send, or hold " + VoiceInput.keyName() + " to add more");
+	}
+
+	public void showVoiceNote(String note) {
+		voiceNote = note;
+		voiceNoteUntil = System.currentTimeMillis() + 4000;
+	}
+
 	@Override
 	public boolean charTyped(CharacterEvent event) {
+		if (!input.isFocused() && VoiceInput.isKeyHeld()) {
+			return true; // That's the talk key, not typing.
+		}
 		if (!input.isFocused() && event.isAllowedChatCharacter()) {
 			setFocused(input);
 			return input.charTyped(event);
@@ -259,6 +294,16 @@ public class LaptopScreen extends Screen {
 		g.text(font, "Claude", left + 20, top + 6, TEXT, false);
 		String status = StatusHud.statusText(session());
 		g.text(font, status, right - 100 - font.width(status), top + 6, StatusHud.statusColor(session().status()), false);
+		String voice = VoiceInput.statusLine();
+		if (voice == null && System.currentTimeMillis() < voiceNoteUntil) {
+			voice = voiceNote;
+		}
+		if (voice != null) {
+			int vx = left + 20 + font.width("Claude") + 12;
+			int maxW = right - 100 - font.width(status) - 8 - vx;
+			g.text(font, font.plainSubstrByWidth(voice, Math.max(0, maxW)), vx, top + 6,
+					VoiceInput.state() == VoiceInput.State.RECORDING ? 0xFFE5534B : TEXT_DIM, false);
+		}
 
 		ClaudeSession.PermissionRequest pr = session().pendingPermission();
 		boolean questionBar = pr == null && session().status() == ClaudeSession.Status.NEEDS_YOU && !session().question().isBlank();

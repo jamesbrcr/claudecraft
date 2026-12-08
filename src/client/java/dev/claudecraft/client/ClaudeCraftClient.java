@@ -32,8 +32,11 @@ public class ClaudeCraftClient implements ClientModInitializer {
 		// Held with the mouse wheel to scroll the offhand mini screen (see MouseHandlerMixin). Vanilla doesn't use Left Alt.
 		scrollKey = KeyMappingHelper.registerKeyMapping(
 				new KeyMapping("key.claudecraft.scroll_offhand", InputConstants.KEY_LALT, CATEGORY));
+		// Hold to talk to Claude. V, because F swaps your offhand (where the laptop goes).
+		VoiceInput.register(CATEGORY);
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			VoiceInput.tick(mc);
 			while (openKey.consumeClick()) {
 				if (canAccessWithoutPlacedLaptop()) {
 					openNextTick = true;
@@ -71,19 +74,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 				return false;
 			}
 			// Nothing is added to chat; the conversation shows on the offhand mini screen.
-			ClaudeSession session = ClaudeSession.get();
-			if (session.pendingPermission() != null) {
-				String answer = message.strip().toLowerCase(java.util.Locale.ROOT);
-				if (java.util.Set.of("y", "yes", "allow", "ok", "sure").contains(answer)) {
-					session.answerPermission(true);
-					return false;
-				}
-				if (java.util.Set.of("n", "no", "deny", "nope").contains(answer)) {
-					session.answerPermission(false);
-					return false;
-				}
-			}
-			session.send(message);
+			sendFromPlayer(message);
 			return false;
 		});
 
@@ -189,6 +180,42 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							.then(ClientCommands.argument("key", StringArgumentType.greedyString())
 									.suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(KEY_SUGGESTIONS, builder))
 									.executes(ctx -> rebindOpenKey(ctx.getSource(), StringArgumentType.getString(ctx, "key")))))
+					.then(ClientCommands.literal("voicekey")
+							.executes(ctx -> {
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r hold " + VoiceInput.keyName()
+										+ " to talk to Claude. Change it with /claudecraft voicekey <key>, e.g. /claudecraft voicekey b"));
+								return 1;
+							})
+							.then(ClientCommands.argument("key", StringArgumentType.greedyString())
+									.suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(KEY_SUGGESTIONS, builder))
+									.executes(ctx -> rebind(ctx.getSource(), VoiceInput.key(), "talk-to-Claude key", "Hold %s to talk to Claude.",
+											StringArgumentType.getString(ctx, "key")))))
+					.then(ClientCommands.literal("voice")
+							.executes(ctx -> {
+								ClaudeConfig cfg = ClaudeConfig.get();
+								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r voice input is " + (cfg.voiceInput ? "on" : "off")
+										+ ". Hold " + VoiceInput.keyName() + " to talk. "
+										+ (VoiceInput.isModelDownloaded() ? "The speech model is downloaded." : "The speech model downloads the first time you use it.")
+										+ " Use /claudecraft voice on|off|remove."));
+								return 1;
+							})
+							.then(ClientCommands.literal("on").executes(ctx -> setVoice(ctx.getSource(), true)))
+							.then(ClientCommands.literal("off").executes(ctx -> setVoice(ctx.getSource(), false)))
+							.then(ClientCommands.literal("remove").executes(ctx -> {
+								if (VoiceInput.state() != VoiceInput.State.IDLE) {
+									ctx.getSource().sendError(Component.literal("Voice input is busy. Try again in a moment."));
+									return 0;
+								}
+								try {
+									ctx.getSource().sendFeedback(Component.literal(VoiceInput.removeModel()
+											? "§6[Claude]§r deleted the speech model. It downloads again if you use voice input."
+											: "§6[Claude]§r the speech model isn't downloaded."));
+									return 1;
+								} catch (java.io.IOException e) {
+									ctx.getSource().sendError(Component.literal("Couldn't delete the speech model: " + e.getMessage()));
+									return 0;
+								}
+							})))
 					.then(ClientCommands.literal("echo")
 							.executes(ctx -> {
 								ctx.getSource().sendFeedback(Component.literal("§6[Claude]§r chat echo is "
@@ -255,7 +282,31 @@ public class ClaudeCraftClient implements ClientModInitializer {
 							}))));
 		});
 
-		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> ClaudeTabs.shutdownAll());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
+			VoiceInput.shutdown();
+			ClaudeTabs.shutdownAll();
+		});
+	}
+
+	/**
+	 * A message typed in offhand chat or spoken with the voice key. While Claude is asking for permission,
+	 * "yes"/"no" (and similar) answer it; anything else goes to Claude.
+	 */
+	static void sendFromPlayer(String message) {
+		ClaudeSession session = ClaudeSession.get();
+		if (session.pendingPermission() != null) {
+			// Spoken answers come back as "Yes." so punctuation is ignored.
+			String answer = message.strip().toLowerCase(java.util.Locale.ROOT).replaceAll("\\p{Punct}", "").strip();
+			if (java.util.Set.of("y", "yes", "allow", "ok", "okay", "sure").contains(answer)) {
+				session.answerPermission(true);
+				return;
+			}
+			if (java.util.Set.of("n", "no", "deny", "nope").contains(answer)) {
+				session.answerPermission(false);
+				return;
+			}
+		}
+		session.send(message);
 	}
 
 	/** Command, what it does. Shown by /claudecraft help. */
@@ -272,6 +323,8 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			{"/claudecraft dirs", "list the folders Claude can use"},
 			{"/claudecraft model <name>", "switch model, e.g. opus, sonnet (opens a new tab)"},
 			{"/claudecraft key [key]", "show or change the laptop open/close key"},
+			{"/claudecraft voice [on|off|remove]", "turn hold-to-talk on or off, or delete the speech model"},
+			{"/claudecraft voicekey [key]", "show or change the hold-to-talk key"},
 			{"/claudecraft echo [on|off]", "show Claude's replies in your chat too"},
 			{"/claudecraft opacity [0-100]", "how see-through the offhand screen is"},
 			{"/claudecraft toasts [on|off]", "show or hide the banner when Claude is done or needs you"},
@@ -292,7 +345,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 					.append(Component.literal(" - " + row[1]).withStyle(net.minecraft.ChatFormatting.GRAY)));
 		}
 		source.sendFeedback(Component.literal("§7Laptop in offhand: chat goes to Claude, §f!message§7 goes to public chat, §fyes§7/§fno§7 answers permission requests. "
-				+ openKeyName() + " opens and closes the laptop."));
+				+ openKeyName() + " opens and closes the laptop. Hold " + VoiceInput.keyName() + " to talk to Claude."));
 		return 1;
 	}
 
@@ -338,6 +391,12 @@ public class ClaudeCraftClient implements ClientModInitializer {
 	}
 
 	private static int rebindOpenKey(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, String typed) {
+		return rebind(source, openKey, "laptop key", "The laptop now opens and closes with %s.", typed);
+	}
+
+	/** Rebinds one of our keys, refusing Esc and keys another binding already uses. */
+	private static int rebind(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, KeyMapping mapping,
+			String what, String done, String typed) {
 		InputConstants.Key key = parseKey(typed);
 		if (key == null) {
 			source.sendError(Component.literal("\"" + typed + "\" isn't a key I recognise. Try a letter like j, a number, or f6."));
@@ -347,24 +406,23 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			source.sendError(Component.literal("Esc is reserved for menus. Try a different key."));
 			return 0;
 		}
-		if (openKey.matches(key)) {
-			source.sendFeedback(Component.literal("§6[Claude]§r " + key.getDisplayName().getString() + " is already the laptop key."));
+		if (mapping.matches(key)) {
+			source.sendFeedback(Component.literal("§6[Claude]§r " + key.getDisplayName().getString() + " is already the " + what + "."));
 			return 1;
 		}
 		Minecraft mc = Minecraft.getInstance();
 		for (KeyMapping other : mc.options.keyMappings) {
-			if (other != openKey && !other.isUnbound() && other.matches(key)) {
+			if (other != mapping && !other.isUnbound() && other.matches(key)) {
 				source.sendError(Component.literal(key.getDisplayName().getString() + " is already bound to \""
 						+ Component.translatable(other.getName()).getString() + "\" ("
 						+ other.getCategory().label().getString() + "). Try a different key."));
 				return 0;
 			}
 		}
-		openKey.setKey(key);
+		mapping.setKey(key);
 		KeyMapping.resetMapping();
 		mc.options.save();
-		source.sendFeedback(Component.literal("§6[Claude]§r the laptop now opens and closes with "
-				+ key.getDisplayName().getString() + "."));
+		source.sendFeedback(Component.literal("§6[Claude]§r " + String.format(done, key.getDisplayName().getString())));
 		return 1;
 	}
 
@@ -386,7 +444,7 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			"You need a laptop in your inventory, or right-click a placed one. Use /claudecraft anywhere on to open Claude without one.";
 
 	/** Key and /claude: allowed with "anywhere" on, or with a laptop in the inventory or offhand. Placed laptops always work. */
-	private static boolean canAccessWithoutPlacedLaptop() {
+	static boolean canAccessWithoutPlacedLaptop() {
 		return ClaudeConfig.get().accessAnywhere || hasLaptop();
 	}
 
@@ -406,6 +464,16 @@ public class ClaudeCraftClient implements ClientModInitializer {
 			// Kept short so it fits above the hotbar; the full hint is in /claude's chat error.
 			mc.player.sendOverlayMessage(Component.literal("You need a laptop to open Claude"));
 		}
+	}
+
+	private static int setVoice(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {
+		ClaudeConfig cfg = ClaudeConfig.get();
+		cfg.voiceInput = on;
+		cfg.save();
+		source.sendFeedback(Component.literal(on
+				? "§6[Claude]§r hold " + VoiceInput.keyName() + " to talk to Claude."
+				: "§6[Claude]§r voice input is off. " + VoiceInput.keyName() + " does nothing now."));
+		return 1;
 	}
 
 	private static int setToasts(net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource source, boolean on) {

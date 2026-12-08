@@ -46,6 +46,7 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
 - **Sound and toast** when Claude finishes or needs you. The toast only says Claude is done or needs you; Claude's words are shown only on the laptop, unless you turn on chat echo. Turn them off with `/claudecraft toasts off` and `/claudecraft sounds off` if you only want the status light.
 - **Allow / Deny buttons** for Claude's permission requests (file edits, commands). With the laptop in your offhand, type **yes** or **no** in chat to answer. Any other message denies the request and is passed to Claude as guidance.
 - **Tabs.** Each tab on the laptop is its own conversation. **New** opens a new tab and keeps the others; click a tab to switch to it, and click its **×** (or middle-click it) to close it for good. A tab keeps working while you look at another one, and a small light on the tab shows its status. When a tab finishes while you're on another one, its top edge turns green until you open it. Up to 8 tabs.
+- **Talk to Claude.** Hold **V**, say what you want, and let go. In the world your words go straight to Claude, so you can keep moving with WASD while you talk. With the laptop window open, they go into the message box so you can check them and press Enter. While Claude is asking for permission, saying "yes" or "no" answers it. Speech is turned into text on your computer by [Whisper](https://github.com/ggml-org/whisper.cpp) and is never sent anywhere else. The first time, the mod asks before downloading the speech model (about 148 MB, once). English only for now. Change the key with `/claudecraft voicekey`.
 - **Conversations survive game restarts.** Your tabs come back and each one picks up where it left off.
 
 ## Controls
@@ -55,9 +56,10 @@ The laptop is also in the creative menu under **Functional Blocks**. Hold it (in
 | `K` | Opens the laptop window while a laptop is in your inventory or offhand, and closes it again. With `/claudecraft anywhere on` it works without a laptop. Change the key with `/claudecraft key <key>` |
 | Right-click a placed laptop | Opens the laptop window (always works) |
 | Laptop in offhand (`F` to swap) | Shows the mini screen; normal chat goes to Claude |
+| Hold `V` | Talk to Claude: speak while holding, let go to send. On the laptop, your words go into the message box instead. Change the key with `/claudecraft voicekey <key>` |
 | Hold `Left Alt` + mouse wheel | Scrolls the offhand mini screen (works with chat open too). Only while the key is held; otherwise the wheel scrolls the hotbar. Change the key in Controls → ClaudeCraft |
 | Typing in the laptop window | Any letter jumps into the message box. While you're typing, `K` just types a k; after you send, `K` closes the laptop again |
-| `Enter` in the laptop window | Sends your message (or selects the message box if it isn't selected) |
+| `Enter` in the laptop window | Sends your message, including text you spoke with `V`. If the box is empty, selects it for typing |
 | `Esc` | Closes the laptop |
 | Mouse wheel in the laptop window | Scrolls the conversation |
 | **New** button | Opens a new tab with a fresh conversation. Your other tabs are kept |
@@ -86,6 +88,11 @@ Every command runs only on your computer; none of them are sent to the server.
 | `/claudecraft model <name>` | Switches the model (opens a new tab), e.g. `opus`, `sonnet`, `haiku` |
 | `/claudecraft key` | Shows the laptop's open/close key |
 | `/claudecraft key <key>` | Changes the open/close key, e.g. `/claudecraft key j`, `/claudecraft key f6`, `/claudecraft key mouse 4`. If another keybinding already uses that key, nothing changes and you're told what it's bound to. Esc isn't allowed |
+| `/claudecraft voice` | Shows whether voice input is on and whether the speech model is downloaded |
+| `/claudecraft voice on` / `off` | Turns hold-to-talk on or off (on by default) |
+| `/claudecraft voice remove` | Deletes the downloaded speech model to free about 148 MB. It downloads again, after asking, the next time you talk |
+| `/claudecraft voicekey` | Shows the hold-to-talk key |
+| `/claudecraft voicekey <key>` | Changes the hold-to-talk key, e.g. `/claudecraft voicekey b`. Same rules as `/claudecraft key` |
 | `/claudecraft echo` | Shows whether chat echo is on or off |
 | `/claudecraft echo on` | Also shows Claude's replies in your chat (only you see them) |
 | `/claudecraft echo off` | Shows Claude's replies only on the laptop (the default) |
@@ -144,12 +151,13 @@ Settings are stored in `.minecraft/config/claudecraft.json`:
 | `sounds` | `true` | Sound when Claude is done, needs you or hits a problem. `/claudecraft sounds off` turns it off |
 | `echoRepliesToChat` | `false` | Also show Claude's replies in your local chat. Turn on with `/claudecraft echo on` |
 | `accessAnywhere` | `false` | Let `K` and `/claude` open Claude without a laptop. Turn on with `/claudecraft anywhere on` |
+| `voiceInput` | `true` | Hold `V` to talk to Claude. Turn off with `/claudecraft voice off`. The speech model is stored in `.minecraft/claudecraft-voice` |
 | `model` | (your Claude Code default) | Passed to `--model` |
 | `permissionMode` | `manual` | `manual` asks you before edits and commands. `acceptEdits` allows file edits automatically. |
 
 ## Development
 
-`gradlew runClientGameTest` runs the automated test: a separate test copy of Minecraft that clicks through the laptop's tabs with the real mouse, on the title screen and in a world.
+`gradlew runClientGameTest` runs the automated tests in a separate test copy of Minecraft: it clicks through the laptop's tabs with the real mouse, and checks hold-to-talk (the download prompt, Whisper transcribing a recorded sentence, and holding `V` in the world and on the laptop). The first run downloads the speech model into the test copy.
 
 ```bash
 ./gradlew runClient   # launch a dev Minecraft with the mod
@@ -184,9 +192,12 @@ It writes your messages to the process's stdin as JSON lines and reads events fr
 | `src/client/.../LaptopScreen.java` | The desktop-app style chat window |
 | `src/client/.../mixin/MouseHandlerMixin.java` | Hold Left Alt and scroll to scroll the offhand mini screen |
 | `src/client/.../StatusHud.java` | Status light and offhand mini screen |
+| `src/client/.../VoiceInput.java` | Hold-to-talk: microphone, speech model download, Whisper |
 | `src/client/.../Notifier.java` | Toast, sound and chat line |
 | `src/client/.../ClaudeCraftClient.java` | Key binding, commands and HUD registration |
 
 ## License
 
 [MIT](LICENSE). Minecraft is a trademark of Mojang. Claude and Claude Code are trademarks of Anthropic.
+
+Voice input uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) through [whisper-jni](https://github.com/GiviMAD/whisper-jni) (Apache 2.0), which is bundled in the mod jar, and OpenAI's Whisper `base.en` model (MIT), downloaded on first use.

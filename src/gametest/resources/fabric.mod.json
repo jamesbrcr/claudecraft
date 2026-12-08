@@ -5,7 +5,7 @@
 	"name": "ClaudeCraft game tests",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["dev.claudecraft.gametest.LaptopTabsGameTest"]
+		"fabric-client-gametest": ["dev.claudecraft.gametest.LaptopTabsGameTest", "dev.claudecraft.gametest.VoiceGameTest"]
 	},
 	"depends": {
 		"claudecraft": "*"

@@ -8,6 +8,7 @@ repositories {
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
+	mavenCentral()
 }
 
 loom {
@@ -28,6 +29,10 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Whisper speech-to-text for hold-to-talk, with its native code for Windows, Mac and Linux.
+	// `include` puts it inside the mod jar so players don't install anything else.
+	include(implementation("io.github.givimad:whisper-jni:${project.whisper_jni_version}"))
 }
 
 processResources {
